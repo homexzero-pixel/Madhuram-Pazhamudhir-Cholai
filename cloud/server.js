@@ -92,6 +92,8 @@ function createApp() {
     if (Buffer.isBuffer(p)) return res.type(path.extname(req.params.name)).send(p);
     return res.sendFile(p);
   });
+  // robots.txt, sitemap, llms.txt, About / Contact / Terms / Privacy, section pages, Markdown copies and the MCP server (agents)
+  require('./src/agents').mount(app);
   app.use(express.static(pub, { index: false, maxAge: '1h' }));
   app.get(['/shop', '/shop/'], (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
@@ -100,7 +102,9 @@ function createApp() {
   // the customers' site opens straight into the shop; the billing site into the staff screens
   app.get(['/', '/index.html'], (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(path.join(pub, req.site === 'shop' ? 'shop.html' : 'index.html'));
+    if (req.site !== 'shop') return res.sendFile(path.join(pub, 'index.html'));
+    // the shop app with its canonical address, JSON-LD, footer links and Link header; Markdown for agents that ask for it
+    return require('./src/agents').home(req, res).catch((e) => { console.error('home:', e.message); res.sendFile(path.join(pub, 'shop.html')); });
   });
 
   app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'Not found.' }));

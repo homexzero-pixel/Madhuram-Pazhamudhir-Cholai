@@ -1,7 +1,7 @@
 // Madhuram online shop – service worker. Lets customers install the shop as an app and opens it fast.
 // Prices, stock, orders and accounts always come from the server; only program files, fonts and pictures are kept.
-const VERSION = 'shop-2026.11.28-9';
-const SHELL = ['/', '/shop.css?v=2026.11.28i', '/shop.js?v=2026.11.28i', '/icons.js?v=2026.11.28i', '/splash.js?v=2026.11.28i',
+const VERSION = 'shop-2026.11.28-10';
+const SHELL = ['/', '/shop.css?v=2026.11.28j', '/shop.js?v=2026.11.28j', '/icons.js?v=2026.11.28j', '/splash.js?v=2026.11.28j',
   '/shop.webmanifest', '/fonts/poppins-400.woff2', '/fonts/poppins-500.woff2', '/fonts/poppins-600.woff2', '/fonts/poppins-700.woff2',
   '/img/shop-logo.webp?v=3', '/img/shop-icon-192.png?v=3'];
 const PICTURE = /^\/(img|fe|photos|fonts)\//;
@@ -21,8 +21,10 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/internal/')) return;
-  // the page: the newest one when the network answers quickly, else the saved one (opens at once on a weak signal)
+  // the shop page: the newest one when the network answers quickly, else the saved one (opens at once on a weak signal).
+  // Other pages (About, Contact, Terms, Privacy, section pages) always come from the network.
   if (req.mode === 'navigate') {
+    if (url.pathname !== '/' && url.pathname !== '/index.html') return;
     e.respondWith(new Promise((resolve) => {
       let done = false;
       const fromCache = () => caches.match('/').then((r) => { if (!done && r) { done = true; resolve(r); } });

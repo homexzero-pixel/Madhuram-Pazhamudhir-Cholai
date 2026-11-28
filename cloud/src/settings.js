@@ -53,6 +53,8 @@ const DEFAULTS = {
   shop_banners: '[]',
   online_always: 'veg,fruits,dairy',  // sections always in stock online (no stock count needed): vegetables, fruits, dairy
   support_whatsapp: '',            // WhatsApp number customers write to for help (the shop phone when empty)
+  shop_email: '',                  // email customers can write to (Contact page, the shop's details for search engines and AI agents)
+  shop_profiles: '',               // the shop's pages on other sites (Google Maps, Instagram, Facebook...): one https link per line
   upi_qr: '',                      // photo of the shop's UPI QR code (GPay / PhonePe), shown when a customer pays online
   festival_name: '',               // e.g. "Pongal Specials"; empty = the next festival from the calendar
   festival_line: '',

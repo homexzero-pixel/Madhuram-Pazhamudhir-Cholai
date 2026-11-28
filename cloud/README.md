@@ -162,6 +162,30 @@ Owner phone: open the address in Chrome → ⋮ → **Install app** / Add to Hom
   check it in your UPI app before packing. (Card / netbanking through a payment gateway such as Cashfree needs their App ID
   and Secret Key; ask for it to be connected.)
 
+## Search engines and AI agents (customers' site)
+
+The customers' site tells search engines and AI assistants what the shop is, in the ways they look for (src/agents.js,
+src/mcp.js). Everything is made from Settings and the live stock, so it stays right by itself:
+
+- `/robots.txt`: crawl rules, **Content Signals** `search=yes, ai-input=yes, ai-train=no` (search results and AI answers may use
+  the site; AI training may not) and the sitemap. The billing site's robots.txt keeps every crawler out.
+- `/sitemap.xml`: the home page, About, Contact, Terms of sale, Privacy policy and one page per section with today's prices.
+- `/about`, `/contact`, `/terms`, `/privacy` and `/c/<section>` (e.g. `/c/veg`): plain pages that work without JavaScript. Each is
+  also served as **Markdown**: add `.md` (`/about.md`), or ask for the page with `Accept: text/markdown` (the home page too; `/index.md`).
+- The home page has its canonical address, one main heading, footer links (About, Contact, Terms, Privacy, call, WhatsApp), a
+  `Link` header pointing to the Markdown copy and `llms.txt`, and **JSON-LD**: the shop as a GroceryStore / LocalBusiness (address,
+  phone, email, GSTIN, sections, `sameAs` links), the WebSite with its search, and the WebPage.
+- `/llms.txt`: a short guide to the site for AI agents.
+- **MCP server** at `/mcp` (Streamable HTTP, no login, read-only): `search_products`, `list_categories`, `get_shop_info`. Its card:
+  `/.well-known/mcp/server-card.json`.
+- **WebMCP:** in a browser that offers it, the shop page registers the same tools for an AI agent working in the page, plus
+  `add_to_basket` and `view_basket`. The customer always places the order.
+- **Settings → Online orders → Customer help:** *Shop email* and *The shop on other sites* (Google Maps, Instagram, Facebook, one
+  link per line). Fill them in: they appear on the Contact page and in the JSON-LD (`sameAs`), which helps search engines and AI
+  assistants confirm the shop is real. Until then `sameAs` has the shop's WhatsApp link.
+- The Terms of sale and Privacy policy describe how the site works today (orders, prices by weight, delivery, payment, cancellation,
+  the data kept). Read them once; if anything should be different for the shop, change the text in `src/agents.js`.
+
 ## Two websites: billing and customers
 
 | Site | Address | Hostinger web app |

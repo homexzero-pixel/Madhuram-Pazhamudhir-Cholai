@@ -1352,6 +1352,11 @@ App.views.settings = async (main) => {
       <div class="grid3">${f('support_whatsapp', 'WhatsApp number for customer help', 'inputmode="tel" placeholder="98xxxxxxxx (empty = shop phone)"')}
         ${f('referral_points', 'Points when a referred friend shops (0 = none)', 'inputmode="numeric"')}
         ${f('price_stores', 'Price stores in the shop (₹, with commas)', 'placeholder="9,19,29,49,99,119"')}</div>
+      <div class="grid2">${f('shop_email', 'Shop email for customers (optional)', 'type="email" autocomplete="off" placeholder="shop@example.com"')}
+        <div><label>The shop on other sites: Google Maps, Instagram, Facebook… (one link per line, optional)</label>
+          <textarea name="shop_profiles" rows="3" placeholder="https://maps.app.goo.gl/...">${esc(s.shop_profiles || '')}</textarea></div></div>
+      <p class="small muted" style="margin:4px 0 0">Shown on the customers' Contact page and in the shop's details that search engines and AI assistants read,
+        so they can tell the shop is real.</p>
       <label>UPI QR code (screenshot of your GPay / PhonePe QR): customers who choose "Pay online" scan it</label>
       <div class="row"><div class="sb-img" style="width:120px;height:120px" id="qrPrev">${s.upi_qr ? `<img src="/img/p/${esc(s.upi_qr)}" alt="" style="object-fit:contain;background:#fff">` : '<span class="small muted">No QR yet</span>'}</div>
         <label class="btn" style="margin:0">${ico('camera')} Choose QR photo<input type="file" accept="image/*" id="qrFile" hidden></label>

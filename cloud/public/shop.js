@@ -248,6 +248,14 @@ function locText() {
   if (S.mode === 'delivery') return S.me && S.me.address ? `Deliver to ${S.me.address}` : `Home delivery · ${s.online_area || 'near the shop'}`;
   return `Takeaway · ${s.address || s.name}`;
 }
+const PAGE_H1 = document.getElementById('pageH1');
+function syncH1() {
+  const v = document.getElementById('view');
+  if (!PAGE_H1 || !v) return;
+  const own = v.querySelector('h1');
+  if (own && PAGE_H1.isConnected) PAGE_H1.remove();
+  else if (!own && !PAGE_H1.isConnected) v.before(PAGE_H1);
+}
 function drawBars() {
   const c = cartSums();
   $$('[data-cartn]').forEach((b) => { b.hidden = !c.n; b.textContent = c.n; });
@@ -268,6 +276,7 @@ function drawBars() {
     refer: 'account', addresses: 'account' }[S.page];
   $$('.bnav a').forEach((a) => a.classList.toggle('on', a.dataset.nav === nav));
   document.body.dataset.page = S.page;
+  syncH1();
   if (!S.info) return;
   const acct = $('#pcAcct');
   acct.className = `pc-acct${S.me ? '' : ' login'}`;
@@ -1547,6 +1556,76 @@ function welcomeView() {
     } catch (ex) { $('#werr').innerHTML = `<div class="err">${esc(ex.message)}</div>`; } finally { btn.disabled = false; }
   });
 }
+
+// ------------------------------------------------------------------ tools for AI agents in the browser (WebMCP)
+// An agent working in this page (with the customer) can search the products available now, read the sections and the shop's
+// details, put products in the basket and read the basket. Placing the order stays with the customer (Place order).
+// Registered on page load with document.modelContext / navigator.modelContext when the browser offers it.
+(function agentTools() {
+  const hosts = [...new Set([document.modelContext, navigator.modelContext].filter((m) => m && typeof m.registerTool === 'function'))];
+  if (!hosts.length) return;
+  const reply = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data) }] });
+  const info = async () => S.info || get('/info');
+  const item = (it) => ({ id: it.id, name: it.name, price_inr: Number(it.price), unit: it.unit === 'kg' ? 'per kg' : 'each',
+    mrp_inr: it.mrp && Number(it.mrp) > Number(it.price) ? Number(it.mrp) : undefined, in_stock: !!it.in_stock, url: `${location.origin}/#p=${it.id}` });
+  const RO = { readOnlyHint: true };
+  const tools = [
+    { name: 'search_products', description: 'Search the products this shop can sell online now (vegetables, fruits, dairy, groceries, household items), in English or Tamil. '
+      + 'Returns id, name, current price in Indian rupees (per kg for loose items, else each), MRP and a link.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'What to look for, e.g. "tomato", "toor dal", "milk"' },
+      limit: { type: 'integer', minimum: 1, maximum: 50, description: 'How many products (default 20)' } }, required: ['query'] },
+    annotations: RO,
+    async execute({ query = '', limit = 20 } = {}) {
+      const q = String(query).trim().slice(0, 80);
+      if (!q) return reply('Give a product name to search for.');
+      const { items } = await get(`/items?q=${encodeURIComponent(q)}&limit=${Math.min(Math.max(Math.trunc(Number(limit)) || 20, 1), 50)}`);
+      return reply({ products: remember(items).filter((i) => i.in_stock).map(item) });
+    } },
+    { name: 'list_categories', description: 'List the shop\'s sections that have products available online now, with how many products each has.',
+      inputSchema: { type: 'object', properties: {} }, annotations: RO,
+      async execute() {
+        const i = await info();
+        return reply({ sections: (i.sections || []).map((x) => ({ key: x.key, name: x.name, products: x.count, url: `${location.origin}/#sec=${x.key}` })) });
+      } },
+    { name: 'get_shop_info', description: 'The shop\'s name, address, phone, online order hours, the next time slots, delivery charge and minimum order.',
+      inputSchema: { type: 'object', properties: {} }, annotations: RO,
+      async execute() {
+        const i = await info();
+        const s = i.shop || {};
+        return reply({ name: s.name, address: s.address, phone: s.phone, online_orders: s.online_enabled === '1', slots_from: s.online_open, slots_to: s.online_close,
+          home_delivery: s.online_delivery === '1' ? { charge_inr: Number(s.online_delivery_charge) || 0, free_above_inr: Number(s.online_free_delivery_above) || 0,
+            minimum_order_inr: Number(s.online_min_order) || 0 } : null,
+          next_slots: (i.slots || []).flatMap((d) => d.slots.map((x) => `${d.label} ${x.l}`)).slice(0, 6),
+          pages: { about: `${location.origin}/about`, contact: `${location.origin}/contact`, terms: `${location.origin}/terms`, privacy: `${location.origin}/privacy` } });
+      } },
+    { name: 'add_to_basket', description: 'Put a product in the customer\'s basket on this page (it does not place the order). '
+      + 'quantity: pieces, or kilograms for products sold by weight (e.g. 0.5). Use an id from search_products.',
+    inputSchema: { type: 'object', properties: { product_id: { type: 'integer', description: 'The product id from search_products' },
+      quantity: { type: 'number', exclusiveMinimum: 0, description: 'Pieces, or kg for loose items (default: one piece or 250 g)' } }, required: ['product_id'] },
+    async execute({ product_id: id, quantity } = {}) {
+      let it = S.items.get(Number(id));
+      if (!it) { const r = await get(`/items?ids=${Number(id) || 0}`); remember(r.items || []); it = S.items.get(Number(id)); }
+      if (!it || !it.in_stock) return reply('That product cannot be ordered now.');
+      const q = Number(quantity) > 0 ? Number(quantity) : step(it);
+      if (it.unit !== 'kg' && q % 1) return reply(`${it.name} is sold by the piece: use a whole number.`);
+      setQty(it, (S.cart[it.id] || 0) + q);
+      const c = cartSums();
+      return reply(`${it.name}: ${fmtQ(S.cart[it.id] || 0, it)} in the basket. The basket has ${c.n} item(s), about ${rs(c.total)}. `
+        + `The customer places the order on the basket page: ${location.origin}/#cart`);
+    } },
+    { name: 'view_basket', description: 'Read the customer\'s basket on this page: the products, quantities and the approximate total.',
+      inputSchema: { type: 'object', properties: {} }, annotations: RO,
+      async execute() {
+        const lines = Object.entries(S.cart).map(([id, q]) => { const it = S.items.get(Number(id)); return it ? { id: it.id, name: it.name, quantity: fmtQ(q, it), amount_inr: lineP(it, q) / 100 } : null; }).filter(Boolean);
+        return reply({ items: lines, total_inr: cartSums().total / 100, place_order: `${location.origin}/#cart` });
+      } },
+  ];
+  for (const mc of hosts) {
+    for (const t of tools) {
+      try { const r = mc.registerTool(t); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (_) { /* this browser does not allow it here */ }
+    }
+  }
+}());
 
 // ------------------------------------------------------------------ updates: the installed app and open pages load a new version
 // by themselves. They ask the server which version it has (every 5 minutes and when the customer comes back to the app). The new

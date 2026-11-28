@@ -184,6 +184,17 @@ r.post('/settings', need('settings'), wrap(async (req, res) => {
       if (!d || !d.ok) throw new UserError(`The shop does not open at ${v.shop_url} yet. Connect the domain to the customers' app in Hostinger (with SSL), then save again.`);
     }
   }
+  // the shop's email and its pages on other sites: shown on the Contact page and in the details search engines and AI agents read
+  if (v.shop_email !== undefined) {
+    v.shop_email = String(v.shop_email).trim();
+    if (v.shop_email && !/^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(v.shop_email)) throw new UserError('Check the shop email address.');
+  }
+  if (v.shop_profiles !== undefined) {
+    const links = String(v.shop_profiles).split(/\s+/).filter(Boolean);
+    const bad = links.find((u) => !/^https:\/\/[^\s"'<>]+$/i.test(u));
+    if (bad) throw new UserError(`Each link to the shop on another site must start with https:// (${bad.slice(0, 60)}).`);
+    v.shop_profiles = links.slice(0, 10).join('\n');
+  }
   if (v.invoice_prefix !== undefined && !/^[A-Z0-9]{1,3}$/.test(v.invoice_prefix)) {
     throw new UserError('Bill number prefix: 1 to 3 capital letters or digits (GST allows at most 16 characters in a bill number).');
   }

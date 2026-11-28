@@ -52,6 +52,8 @@ function billingUrl(cfg = require('./settings').cached()) {
 const SHOP_API = /^\/shop(\/|$)/;
 // Files the customers' site serves (the staff screens' files are not served there).
 const SHOP_FILES = /^\/(shop\.css|shop\.js|icons\.js|splash\.js|shop-sw\.js|shop\.webmanifest|sw\.js|manifest\.webmanifest|fe\/|img\/|photos\/|fonts\/|print\.js)/;
+// pages and files for search engines and AI agents (src/agents.js, src/mcp.js)
+const AGENT_PATHS = /^\/(robots\.txt|sitemap\.xml|llms\.txt|index\.md|(about|contact|terms|privacy)(\.md)?|c\/[a-z]+(\.md)?|\.well-known\/mcp\/server-card\.json|mcp)$/;
 
 function scope(req, res, next) {
   const site = siteOf(req);
@@ -64,7 +66,7 @@ function scope(req, res, next) {
     }
     if (req.path === '/internal/events') return res.status(404).end();
     if (req.path === '/' || req.path === '/shop' || req.path === '/shop/' || req.path === '/index.html') return next();
-    if (SHOP_FILES.test(req.path)) return next();
+    if (SHOP_FILES.test(req.path) || AGENT_PATHS.test(req.path)) return next();
     return res.status(404).type('text/plain').send('Not found.');
   }
   if (site === 'billing') {
@@ -118,6 +120,7 @@ const LIMITS = {
   ai: [10, 60],             // shop assistant questions
   shop: [600, 60],          // everything else on the customers' site
   api: [900, 60],           // everything else on the billing site (several counters share one address)
+  mcp: [120, 60],           // AI agents using the read-only MCP server (/mcp) on the customers' site
 };
 const buckets = new Map();
 function take(name, key) {
