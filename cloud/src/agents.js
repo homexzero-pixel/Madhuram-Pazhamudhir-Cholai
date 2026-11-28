@@ -303,10 +303,12 @@ const CSS = `@font-face{font-family:Poppins;src:url(/fonts/poppins-400.woff2) fo
 main{max-width:800px;margin:0 auto;padding:20px 16px 8px}h1{font-size:1.6rem;line-height:1.25;margin:.4em 0 .6em}h2{font-size:1.15rem;margin:1.6em 0 .4em}
 a{color:#1f7a34}ul{padding-left:1.2em}li{margin:.25em 0}.lead{font-size:1.05rem;color:#3c4a3e}
 .foot{max-width:800px;margin:24px auto 0;padding:16px;border-top:1px solid #e5eadf;color:#5d6b5f;font-size:.88rem;text-align:center}
-.foot nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin-bottom:6px}`;
+.foot nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin-bottom:6px}.foot p{margin:4px 0}
+.sf-copy{margin-top:10px!important;font-size:.8rem;color:#768578}`;
 function footHtml(f) {
   return `<nav class="sf-links" aria-label="About the shop"><a href="/about">About us</a><a href="/contact">Contact</a><a href="/terms">Terms of sale</a><a href="/privacy">Privacy policy</a></nav>
-<p class="sf-c">${f.tel ? `<a href="tel:${f.tel}">Call ${esc(f.telShow)}</a>` : ''}${f.waNum ? `${f.tel ? ' · ' : ''}<a href="https://wa.me/${f.waNum}">WhatsApp ${esc(f.waShow)}</a>` : ''}${f.email ? ` · <a href="mailto:${esc(f.email)}">${esc(f.email)}</a>` : ''}${f.addr.full ? `<br>${esc(f.addr.full)}` : ''}</p>`;
+<p class="sf-c">${f.tel ? `<a href="tel:${f.tel}">Call ${esc(f.telShow)}</a>` : ''}${f.waNum ? `${f.tel ? ' · ' : ''}<a href="https://wa.me/${f.waNum}">WhatsApp ${esc(f.waShow)}</a>` : ''}${f.email ? ` · <a href="mailto:${esc(f.email)}">${esc(f.email)}</a>` : ''}${f.addr.full ? `<br>${esc(f.addr.full)}` : ''}</p>
+<p class="sf-copy">© ${nowIST().slice(0, 4)} ${esc(f.name)}. All rights reserved. Powered by <a href="https://zeravista.com" target="_blank" rel="noopener">Zera Vista</a></p>`;
 }
 function htmlPage(f, { p, title, description, md, graph }) {
   const url = `${f.base}${p}`;

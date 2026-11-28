@@ -1,7 +1,7 @@
 // Madhuram online shop – service worker. Lets customers install the shop as an app and opens it fast.
 // Prices, stock, orders and accounts always come from the server; only program files, fonts and pictures are kept.
-const VERSION = 'shop-2026.11.28-10';
-const SHELL = ['/', '/shop.css?v=2026.11.28j', '/shop.js?v=2026.11.28j', '/icons.js?v=2026.11.28j', '/splash.js?v=2026.11.28j',
+const VERSION = 'shop-2026.11.28-11';
+const SHELL = ['/', '/shop.css?v=2026.11.28k', '/shop.js?v=2026.11.28k', '/icons.js?v=2026.11.28k', '/splash.js?v=2026.11.28k',
   '/shop.webmanifest', '/fonts/poppins-400.woff2', '/fonts/poppins-500.woff2', '/fonts/poppins-600.woff2', '/fonts/poppins-700.woff2',
   '/img/shop-logo.webp?v=3', '/img/shop-icon-192.png?v=3'];
 const PICTURE = /^\/(img|fe|photos|fonts)\//;

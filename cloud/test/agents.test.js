@@ -71,6 +71,9 @@ test('home page: canonical, one <h1>, JSON-LD about the shop, footer links with 
   assert.equal((r.text.match(/<h1[\s>]/g) || []).length, 1);
   for (const p of ['/about', '/contact', '/terms', '/privacy']) assert.match(r.text, new RegExp(`<a href="${p}">`));
   assert.match(r.text, /<a href="tel:\+919841123414">/);
+  const copy = /<p class="sf-copy">© \d{4} Madhuram Pazhamudhir Solai\. All rights reserved\. Powered by <a href="https:\/\/zeravista\.com" target="_blank" rel="noopener">Zera Vista<\/a><\/p>/;
+  assert.match(r.text, copy);
+  assert.match((await call('GET', '/about')).text, copy);
   const ld = JSON.parse(r.text.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
   const [store, site, page] = ld['@graph'];
   assert.deepEqual(store['@type'], ['GroceryStore', 'LocalBusiness']);

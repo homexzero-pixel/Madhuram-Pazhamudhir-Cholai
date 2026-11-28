@@ -172,7 +172,8 @@ src/mcp.js). Everything is made from Settings and the live stock, so it stays ri
 - `/sitemap.xml`: the home page, About, Contact, Terms of sale, Privacy policy and one page per section with today's prices.
 - `/about`, `/contact`, `/terms`, `/privacy` and `/c/<section>` (e.g. `/c/veg`): plain pages that work without JavaScript. Each is
   also served as **Markdown**: add `.md` (`/about.md`), or ask for the page with `Accept: text/markdown` (the home page too; `/index.md`).
-- The home page has its canonical address, one main heading, footer links (About, Contact, Terms, Privacy, call, WhatsApp), a
+- The home page has its canonical address, one main heading, footer links (About, Contact, Terms, Privacy, call, WhatsApp, and
+  "© <year> Madhuram Pazhamudhir Solai. All rights reserved. Powered by Zera Vista" with only Zera Vista linking to zeravista.com), a
   `Link` header pointing to the Markdown copy and `llms.txt`, and **JSON-LD**: the shop as a GroceryStore / LocalBusiness (address,
   phone, email, GSTIN, sections, `sameAs` links), the WebSite with its search, and the WebPage.
 - `/llms.txt`: a short guide to the site for AI agents.

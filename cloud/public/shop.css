@@ -908,5 +908,6 @@ body[data-page=home] .site-foot, body[data-page=cats] .site-foot, body[data-page
 .site-foot .sf-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin-bottom: 4px; }
 .site-foot a { color: var(--ink2); text-decoration: underline; text-underline-offset: 2px; }
 .site-foot .sf-c { margin: 0; }
+.site-foot .sf-copy { margin: 10px 0 0; font-size: .76rem; opacity: .9; }
 @media (min-width: 1000px) { .site-foot { padding-bottom: 28px; } }
 
