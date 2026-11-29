@@ -903,8 +903,8 @@ body[data-page=welcome] .bnav, body[data-page=welcome] .pcbar, body[data-page=we
 /* the page's main heading for search engines and screen readers (each page has exactly one <h1>) */
 .vh { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* footer: About, Contact, Terms, Privacy and the shop's phone (home, categories, profile and help pages) */
-.site-foot { display: none; text-align: center; padding: 18px var(--m) calc(150px + env(safe-area-inset-bottom)); color: var(--ink2); font-size: .82rem; line-height: 1.6; }
-body[data-page=cats] .site-foot, body[data-page=help] .site-foot, body[data-page=account] .site-foot { display: block; }
+.site-foot { display: none !important; text-align: center; padding: 18px var(--m) calc(150px + env(safe-area-inset-bottom)); color: var(--ink2); font-size: .82rem; line-height: 1.6; }
+/* the footer (About, Contact, prices) stays in the page for search engines and AI agents, but is never shown */
 .site-foot .sf-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin-bottom: 4px; }
 .site-foot a { color: var(--ink2); text-decoration: underline; text-underline-offset: 2px; }
 .site-foot .sf-c { margin: 0; }
