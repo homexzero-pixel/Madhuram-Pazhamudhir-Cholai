@@ -230,7 +230,9 @@ async function emailFree(email, id) {
 }
 
 // ---------------------------------------------------------------- saved addresses
-const addrOut = (a) => ({ id: a.id, label: a.label, address: a.address, landmark: a.landmark, pincode: a.pincode, is_default: !!a.is_default });
+const addrOut = (a) => ({ id: a.id, label: a.label, address: a.address, landmark: a.landmark, pincode: a.pincode, is_default: !!a.is_default,
+  lat: a.lat === null || a.lat === undefined ? null : Number(a.lat), lng: a.lng === null || a.lng === undefined ? null : Number(a.lng),
+  recipient: a.recipient || '', recipient_phone: a.recipient_phone || '' });
 async function addresses(customerId) {
   return (await db.query('SELECT * FROM customer_addresses WHERE customer_id=? ORDER BY is_default DESC, id DESC', [customerId])).map(addrOut);
 }
@@ -247,16 +249,23 @@ async function saveAddress(customerId, data) {
   const landmark = String(data.landmark || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   const pincode = String(data.pincode || '').replace(/\D/g, '').slice(0, 6);
   if (pincode && pincode.length !== 6) throw new UserError('PIN code has 6 digits.');
+  // the map pin (for the rider) and who receives the order, when not the customer
+  const lat = data.lat === undefined || data.lat === null || data.lat === '' ? null : Number(data.lat);
+  const lng = data.lng === undefined || data.lng === null || data.lng === '' ? null : Number(data.lng);
+  if ((lat !== null || lng !== null) && !(Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) throw new UserError('Set the map pin again.');
+  const recipient = String(data.recipient || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const rphone = String(data.recipient_phone || '').replace(/\D/g, '').slice(-10);
+  if (rphone && !/^[6-9]\d{9}$/.test(rphone)) throw new UserError('Check the receiver\'s mobile number.');
   let id = Number(data.id) || 0;
   if (id) {
-    const r = await db.query('UPDATE customer_addresses SET label=?, address=?, landmark=?, pincode=? WHERE id=? AND customer_id=?',
-      [label, address, landmark, pincode, id, customerId]);
+    const r = await db.query('UPDATE customer_addresses SET label=?, address=?, landmark=?, pincode=?, lat=?, lng=?, recipient=?, recipient_phone=? WHERE id=? AND customer_id=?',
+      [label, address, landmark, pincode, lat, lng, recipient, rphone, id, customerId]);
     if (!r.affectedRows) throw new UserError('Address not found.', 404);
   } else {
     const n = await db.one('SELECT COUNT(*) n FROM customer_addresses WHERE customer_id=?', [customerId]);
     if (Number(n.n) >= 10) throw new UserError('You can keep up to 10 addresses.');
-    id = (await db.query('INSERT INTO customer_addresses (customer_id, label, address, landmark, pincode, is_default, created_at) VALUES (?,?,?,?,?,0,?)',
-      [customerId, label, address, landmark, pincode, nowIST()])).insertId;
+    id = (await db.query(`INSERT INTO customer_addresses (customer_id, label, address, landmark, pincode, lat, lng, recipient, recipient_phone, is_default, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,0,?)`, [customerId, label, address, landmark, pincode, lat, lng, recipient, rphone, nowIST()])).insertId;
   }
   if (data.is_default || data.make_default) await setDefaultAddress(customerId, id);
   else await syncDefault(customerId);

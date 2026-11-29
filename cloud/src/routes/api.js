@@ -161,6 +161,7 @@ r.get('/audit', need('reports'), wrap(async (req, res) => ok(res, { rows: await 
 r.get('/settings', need('settings'), wrap(async (req, res) => ok(res, { settings: await settings.publicSettings() })));
 r.post('/settings', need('settings'), wrap(async (req, res) => {
   const v = req.body || {};
+  for (const k of settings.DELIVERY_KEYS) delete v[k];      // Owner → Delivery settings has its own form and checks
   if (v.invoice_prefix !== undefined) v.invoice_prefix = String(v.invoice_prefix).trim().toUpperCase();
   if (v.online_always !== undefined) {           // only real shop sections
     const known = new Set(require('../sections').SECTIONS.map((x) => x[0]));
@@ -214,5 +215,6 @@ r.post('/import-shop', need('settings'), express.raw({ type: 'application/octet-
 }));
 
 r.use(require('./more').router);
+r.use(require('./delivery'));
 
 module.exports = r;

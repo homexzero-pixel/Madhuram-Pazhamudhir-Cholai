@@ -162,6 +162,49 @@ Owner phone: open the address in Chrome → ⋮ → **Install app** / Add to Hom
   check it in your UPI app before packing. (Card / netbanking through a payment gateway such as Cashfree needs their App ID
   and Secret Key; ask for it to be connected.)
 
+## Home delivery by Shiprocket Quick
+
+Code: `src/delivery/` (provider.js = the courier API, index.js = prices, dispatch, delivery story, accounts), `src/routes/delivery.js`,
+`public/delivery.js` (staff), the basket and order page in `public/shop.js`. Tests: `test/delivery.test.js`.
+Documentation used: Shiprocket API, Hyperlocal section, https://apidocs.shiprocket.in/ (read 29 November 2026): login, courier
+serviceability with `is_new_hyperlocal=1` and both pins, create order (adhoc), assign AWB, tracking by shipment / AWB, order search by our
+reference, cancel, webhook with an `x-api-key` token. Not offered there for this account type, so not used: quote IDs or expiry,
+idempotency keys, rider live location, delivery OTP, statement APIs (statements are imported as CSV).
+
+**The price.** For every basket and drop pin the customer's site asks Shiprocket Quick (both pins, PIN codes, packed weight with bags,
+cash or prepaid) and takes the lowest total. The customer sees **one "Delivery charge"** = courier price + the ₹20 store fee (never
+shown separately), or ₹0 with free delivery. Order total = items + delivery charge. The order keeps an unchangeable copy of the price,
+the courier, the weight, the times and the free-delivery rule in force. The price is asked again when the address, basket, payment or
+the shop's pin changes, or after 10 minutes (shop rule: Shiprocket gives no expiry). If the total changed, the customer is shown the new
+one and presses Place order again. Takeaway and counter bills have no delivery fee. No distance limit: any Chennai pin Shiprocket serves.
+Cash on delivery is offered only after the owner ticks "the Quick partner collects the full bill"; otherwise home delivery is paid by UPI.
+
+**Operator guide**
+1. *Owner, once:* Shiprocket → Settings → API → create an API user. Hostinger → **both** apps → environment variables:
+   `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`; billing app also `SHIPROCKET_WEBHOOK_TOKEN` (long random text). Restart both.
+   Shiprocket → Settings → API → Webhooks: URL `https://mps.madhurampazhamudhirsolai.com/hooks/courier-updates`, security token = the same text.
+   Shiprocket → Pickup addresses: add the shop (pin 13.0167807, 80.1763917 is proposed from the public listing; check the entrance).
+2. *Owner → Delivery → Delivery settings:* home delivery prices = Shiprocket Quick; courier's rate and GST; pickup location name exactly as
+   in Shiprocket; pin, address, contact, entrance; tick "I checked the pin". **Free delivery**: switch on and type the amount (off and empty to
+   start). Save.
+3. *Staff, each order:* Online orders → Accept → Bill & pack → **Ready for pickup** → (UPI orders: "Payment received…" after checking the
+   shop's UPI app) → **Dispatch with Shiprocket Quick**. The rider's steps arrive by themselves (webhook) or with "Refresh status".
+   Picked up / Delivered show only when Shiprocket reports them. After delivery: Process completed (cash collected by the rider: choose
+   "Collected by the Shiprocket rider"). Delivery → To do lists every order that needs a hand: a booking to check, pickup failed, payment
+   not checked. A click that times out is looked up by our reference (ON-00012-1) before anything is booked again; if Shiprocket cannot
+   be asked, the order says "Checked in Shiprocket…" so staff look in the dashboard first. A booking made in the Shiprocket app by hand
+   can be recorded with its reference and fare.
+4. *Owner → Delivery → Accounts:* today / 7 days / month / any dates, CSV. Paste the Shiprocket invoice, wallet and COD remittance lines
+   (`kind,date,awb,merchant_ref,amount,reference`). Delivery contribution = net delivery fees collected − confirmed courier spend; the
+   ₹20 waived on free orders is shown as income given up; wallet top-ups are never a delivery cost.
+5. *Delivery → Area estimates:* planning km and estimates for 637 areas and the 200 wards (Chennai_Delivery_Estimates.xlsx; Porur 4.31 km
+   ₹63.10, Guindy 7.55 km ₹95.50, Velachery 10.82 km ₹128.20, Anna Nagar 13.49 km ₹154.90), compared with a live quote. If the shop pin
+   moves, prices already given stop working and the distances are marked stale.
+
+Testing without Shiprocket: `SHIPROCKET_MODE=test` uses a simulated courier; its prices, bookings and orders are marked TEST and kept out
+of the real accounts, and a simulated price can never be charged on the live site. Undo the database changes:
+`src/migrations/2026-11-29-delivery-down.sql` (after a backup).
+
 ## Online payment, delivery address and email login codes (customers' site)
 
 - **Pay online by UPI:** at checkout the customer sees the shop's PhonePe QR and UPI ID `Q046158185@ybl`. After placing the order,

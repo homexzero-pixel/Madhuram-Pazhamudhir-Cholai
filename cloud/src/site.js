@@ -120,8 +120,8 @@ const LIMITS = {
   ai: [10, 60],             // shop assistant questions
   shop: [600, 60],          // everything else on the customers' site
   api: [900, 60],           // everything else on the billing site (several counters share one address)
-  mcp: [120, 60],
-  geo: [20, 60],            // "use my current location" (each asks OpenStreetMap once)           // AI agents using the read-only MCP server (/mcp) on the customers' site
+  mcp: [120, 60],           // AI agents using the read-only MCP server (/mcp) on the customers' site
+  geo: [30, 60],            // "use my current location", address search, delivery prices (each asks another service)
 };
 const buckets = new Map();
 function take(name, key) {
@@ -147,7 +147,7 @@ function bucketFor(req) {
   if (req.method === 'POST' && /^\/shop\/account\/(signup|login|otp|reset|email-code|email-login)$/.test(p)) return 'account';
   if (req.method === 'POST' && (p === '/shop/order' || /^\/shop\/track\/[^/]+\/(payref|cancel)$/.test(p))) return 'order';
   if (p === '/shop/assistant') return 'ai';
-  if (p === '/shop/geo') return 'geo';
+  if (p === '/shop/geo' || p === '/shop/geo/search' || p === '/shop/delivery/quote') return 'geo';
   return req.site === 'shop' || p.startsWith('/shop/') ? 'shop' : 'api';
 }
 function rateLimit(req, res, next) {

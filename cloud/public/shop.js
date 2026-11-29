@@ -189,11 +189,19 @@ function cartSums() {
   }
   return { n, total, saved: mrp - total };
 }
-function deliveryCharge(total) {
+// Home delivery by Shiprocket Quick: the delivery charge is a live price for this basket and address (one amount: the courier's
+// price and the shop's fee together), shown before the order is placed. Otherwise the shop's own flat charge.
+const QUICK = () => !!(S.info && S.info.shop.delivery_provider === 'quick');
+function freeAbove() {
   const s = S.info.shop;
+  return QUICK() ? (s.free_delivery_on === '1' ? paise(s.free_delivery_above) : 0) : paise(s.online_free_delivery_above);
+}
+const flatCharge = () => (QUICK() ? null : paise(S.info.shop.online_delivery_charge));
+function deliveryCharge(total) {
   if (S.mode !== 'delivery') return 0;
-  const free = paise(s.online_free_delivery_above);
-  return free && total >= free ? 0 : paise(s.online_delivery_charge);
+  if (QUICK()) return S.dq && S.dq.data && S.dq.data.available ? paise(S.dq.data.delivery_charge) : 0;
+  const free = freeAbove();
+  return free && total >= free ? 0 : flatCharge();
 }
 function setQty(it, q) {
   q = +Math.max(0, q).toFixed(3);
@@ -265,7 +273,7 @@ function drawBars() {
   bar.hidden = !c.n || !['home', 'cats', 'list', 'search'].includes(S.page);
   if (S.page === 'welcome') bar.hidden = true;
   if (S.info && c.n) {
-    const free = paise(S.info.shop.online_free_delivery_above);
+    const free = freeAbove();
     const need = free - c.total;
     $('#cbLine').innerHTML = S.mode === 'delivery' && free ? (need > 0 ? `Shop for <b>${rs(need)}</b> more ${ico('right')} <b>FREE delivery</b>` : '<b>FREE delivery unlocked</b>')
       : `<b>${c.n} item${c.n === 1 ? '' : 's'}</b> · ${rs(c.total)}`;
@@ -364,11 +372,11 @@ $('#sheet').addEventListener('click', (e) => { if (e.target.closest('[data-close
 function modeSheet() {
   const s = S.info.shop;
   const first = S.info.slots[0] && S.info.slots[0].slots[0];
-  const dc = paise(s.online_delivery_charge);
-  const free = paise(s.online_free_delivery_above);
+  const dc = flatCharge();
+  const free = freeAbove();
   const opt = (m, art, title, sub) => `<button class="opt ${S.mode === m ? 'on' : ''}" data-m="${m}"><img src="${FE(art)}" alt=""><span><b>${title}</b><span>${sub}</span></span><i class="rad"></i></button>`;
   const c = sheet(`<h2>How would you like your order?</h2>
-    ${s.online_delivery === '1' ? opt('delivery', 'motor-scooter', 'Home delivery', `${s.online_area ? `${esc(s.online_area)}. ` : ''}${dc ? `Delivery ${rs(dc)}` : 'Free delivery'}${dc && free ? `, free above ${rs(free)}` : ''}.`) : ''}
+    ${s.online_delivery === '1' ? opt('delivery', 'motor-scooter', 'Home delivery', `${s.online_area ? `${esc(s.online_area)}. ` : ''}${dc === null ? 'Delivery charge by distance, shown before you order' : dc ? `Delivery ${rs(dc)}` : 'Free delivery'}${dc !== 0 && free ? `, free above ${rs(free)}` : ''}.`) : ''}
     ${s.online_pickup === '1' ? opt('pickup', 'shopping-bags', 'Takeaway', `Collect at the counter${s.address ? `: ${esc(s.address)}` : ''}. No queue.`) : ''}
     ${first ? `<p class="small mut">Earliest time: ${esc(S.info.slots[0].label)}, ${esc(first.l)}</p>` : ''}`);
   $$('[data-m]', c).forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.m); closeSheet(); }));
@@ -514,8 +522,8 @@ function banners() {
   for (const b of S.info.banners || []) list.push({ theme: 'owner', photo: b.img, tone: 'light', k: b.kicker, b: b.title, d: b.sub, href: b.link ? `#${b.link}` : '', go: b.link ? 'Shop Now' : '' });
   if (count('veg')) list.push({ theme: 'veg', deco: 'veg', photo: ph('veg'), pics: 'veg', k: 'Picked fresh every morning', b: 'Farm Fresh Vegetables', d: from ? `${S.mode === 'delivery' ? 'Delivered' : 'Ready'} from ${from}` : '', href: '#sec=veg', go: 'Order Now' });
   if (count('fruits')) list.push({ theme: 'fruits', deco: 'fruit', photo: ph('fruits'), pics: 'fruits', k: 'Sweet and juicy', b: 'Fresh Fruits', d: 'Bananas, mangoes, apples and more', href: '#sec=fruits', go: 'Shop Fruits' });
-  if (s.online_delivery === '1' && paise(s.online_free_delivery_above)) {
-    list.push({ theme: 'delivery', deco: 'scooter', photo: ph('delivery'), k: s.online_area ? `Home delivery ${s.online_area}` : 'Home delivery', b: 'FREE Delivery', d: `On orders above ${rs(paise(s.online_free_delivery_above))}`, href: '#cats', go: 'Start Shopping' });
+  if (s.online_delivery === '1' && freeAbove()) {
+    list.push({ theme: 'delivery', deco: 'scooter', photo: ph('delivery'), k: s.online_area ? `Home delivery ${s.online_area}` : 'Home delivery', b: 'FREE Delivery', d: `On orders above ${rs(freeAbove())}`, href: '#cats', go: 'Start Shopping' });
   }
   if (count('exotics')) list.push({ theme: 'exotic', deco: 'star', photo: ph('exotics'), pics: 'exotics', k: 'Try something new', b: 'Exotic Picks', d: 'Kiwi, avocado, dragon fruit', href: '#sec=exotics', go: 'Explore' });
   if (count('staples')) list.push({ theme: 'grocery', deco: 'staples', photo: ph('grocery'), pics: 'staples', k: 'Monthly shopping', b: 'Atta, Rice, Dals & Masala', d: '', href: '#sec=staples', go: 'Shop Now' });
@@ -817,8 +825,8 @@ async function detailView(id) {
   ].filter(Boolean);
   const low = lowLeft(it);
   const ns = nextSlot();
-  const free = paise(s.online_free_delivery_above);
-  const dc = paise(s.online_delivery_charge);
+  const free = freeAbove();
+  const dc = flatCharge();
   const W = it.unit === 'kg' ? [0.25, 0.5, 1, 2].filter((w) => w <= Number(it.available)) : [];
   view().innerHTML = `<div class="det">${appbar('Details', `<button class="ab-btn" id="shareB" aria-label="Share">${ico('share')}</button>
       <button class="ab-btn ab-fav ${S.fav.has(it.id) ? 'on' : ''}" data-fav="${it.id}" aria-label="Wishlist">${ico('heart')}</button>`)}
@@ -831,7 +839,7 @@ async function detailView(id) {
       ${W.length > 1 ? `<div class="wchips" role="group" aria-label="Choose the weight">${W.map((w) => `<button type="button" data-w="${w}" class="${q === w ? 'on' : ''}" aria-pressed="${q === w}">
         <b>${fmtQ(w, it)}</b><span>${rs(lineP(it, w))}</span></button>`).join('')}</div>` : ''}
       <div class="det-dl">${ico('clock')}<span><b>${S.mode === 'delivery' ? 'Delivery' : 'Pickup'} ${ns ? `${esc(ns.day.toLowerCase())}, ${esc(ns.time)}` : 'when the shop opens'}</b>
-        <small>${S.mode === 'delivery' ? (dc ? (free ? `Free delivery above ${rs(free)}` : `Delivery ${rs(dc)}`) : 'Free delivery') : `Collect at the counter${s.address ? ` · ${esc(s.address)}` : ''}`}</small></span></div>
+        <small>${S.mode === 'delivery' ? (dc !== 0 ? (free ? `Free delivery above ${rs(free)}` : dc === null ? 'Delivery charge shown at checkout' : `Delivery ${rs(dc)}`) : 'Free delivery') : `Collect at the counter${s.address ? ` · ${esc(s.address)}` : ''}`}</small></span></div>
       <p class="det-desc">${esc(detailText(it))}</p>
       <dl class="det-attr">${attrs.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       <div class="det-bar" id="detBar"></div>
@@ -888,6 +896,74 @@ async function loadAddresses(force = false) {
   if (!S.addresses || force) S.addresses = (await get('/account/addresses')).addresses;
   return S.addresses;
 }
+// Set the delivery pin: search an address, use the phone's location, or drag the map so the pin is on the house.
+// Map © OpenStreetMap contributors (tiles from tile.openstreetmap.org, light use, with credit).
+const SHOP_PIN = { lat: 13.0167807, lng: 80.1763917 };
+function pinSheet(start, onPick, title = 'Set the delivery pin') {
+  const st = { lat: Number(start && start.lat) || SHOP_PIN.lat, lng: Number(start && start.lng) || SHOP_PIN.lng, z: start && start.lat ? 17 : 13 };
+  const c = sheet(`<h2>${esc(title)}</h2>
+    <form class="pin-s" id="pinS"><input name="q" placeholder="Search street, area or landmark" autocomplete="off"><button class="btn-o sm">${ico('search')}</button></form>
+    <div id="pinR" class="pin-r"></div>
+    <div class="pin-map" id="pinMap" aria-label="Map: drag so the pin is on the house"><div class="pin-tiles"></div><span class="pin-mk">${ico('pin')}</span>
+      <div class="pin-z"><button type="button" data-z="1" aria-label="Zoom in">+</button><button type="button" data-z="-1" aria-label="Zoom out">−</button></div>
+      <small class="pin-c">© OpenStreetMap contributors</small></div>
+    <p class="small mut" style="margin:8px 0">Drag the map so the pin is on your house or gate.</p>
+    ${locBtn('locP')}<div class="perr"></div>
+    <button type="button" class="btn-g wide" id="pinOk" style="margin-top:12px">Use this pin</button>`);
+  const box = $('#pinMap', c); const layer = $('.pin-tiles', box);
+  const W = () => 256 * 2 ** st.z;
+  const proj = () => ({ x: ((st.lng + 180) / 360) * W(), y: ((1 - Math.log(Math.tan((st.lat * Math.PI) / 180) + 1 / Math.cos((st.lat * Math.PI) / 180)) / Math.PI) / 2) * W() });
+  const unproj = (x, y) => { st.lng = (x / W()) * 360 - 180; const n = Math.PI - (2 * Math.PI * y) / W(); st.lat = (180 / Math.PI) * Math.atan(Math.sinh(n)); };
+  const draw = () => {
+    const w = box.clientWidth; const h = box.clientHeight; const p = proj(); const n = 2 ** st.z;
+    const x0 = Math.floor((p.x - w / 2) / 256); const x1 = Math.floor((p.x + w / 2) / 256);
+    const y0 = Math.floor((p.y - h / 2) / 256); const y1 = Math.floor((p.y + h / 2) / 256);
+    let html = '';
+    for (let x = x0; x <= x1; x += 1) for (let y = y0; y <= y1; y += 1) {
+      if (y < 0 || y >= n) continue;
+      html += `<img alt="" draggable="false" src="https://tile.openstreetmap.org/${st.z}/${((x % n) + n) % n}/${y}.png" style="left:${Math.round(x * 256 - p.x + w / 2)}px;top:${Math.round(y * 256 - p.y + h / 2)}px">`;
+    }
+    layer.innerHTML = html;
+  };
+  let drag = null; let raf = 0;
+  box.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; drag = { x: e.clientX, y: e.clientY, p: proj() }; box.setPointerCapture(e.pointerId); });
+  box.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    unproj(drag.p.x - (e.clientX - drag.x), drag.p.y - (e.clientY - drag.y));
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); });
+  });
+  box.addEventListener('pointerup', () => { drag = null; });
+  $$('[data-z]', box).forEach((b) => b.addEventListener('click', () => { st.z = Math.min(19, Math.max(11, st.z + Number(b.dataset.z))); draw(); }));
+  $('#pinS', c).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = e.target.q.value.trim();
+    if (q.length < 3) return;
+    $('#pinR', c).innerHTML = '<p class="small mut">Searching…</p>';
+    try {
+      const { places } = await get(`/geo/search?q=${encodeURIComponent(q)}`);
+      $('#pinR', c).innerHTML = places.length ? places.map((x, i) => `<button type="button" class="pin-hit" data-i="${i}">${ico('pin')}${esc(x.name)}</button>`).join('')
+        : '<p class="small mut">Not found. Try the area name, or drag the map.</p>';
+      $$('.pin-hit', c).forEach((b) => b.addEventListener('click', () => { const x = places[Number(b.dataset.i)]; st.lat = x.lat; st.lng = x.lng; st.z = 17; $('#pinR', c).innerHTML = ''; draw(); }));
+    } catch (ex) { $('#pinR', c).innerHTML = `<p class="small bad">${esc(ex.message)}</p>`; }
+  });
+  $('#locP', c).addEventListener('click', async (e) => {
+    try {
+      if (!navigator.geolocation) throw new Error('This phone or browser cannot share its location.');
+      const b = e.currentTarget; const old = b.innerHTML; b.disabled = true; b.innerHTML = `${ico('locate')}Finding your location…`;
+      const pos = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }))
+        .finally(() => { b.disabled = false; b.innerHTML = old; });
+      st.lat = pos.coords.latitude; st.lng = pos.coords.longitude; st.z = 18; draw();
+    } catch (ex) { $('.perr', c).innerHTML = `<div class="err">${esc(ex.code === 1 ? 'Location is blocked. Allow location for this site, or search the address.' : ex.message || 'Could not find your location.')}</div>`; }
+  });
+  $('#pinOk', c).addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Saving the pin…';
+    const pick = { lat: Math.round(st.lat * 1e6) / 1e6, lng: Math.round(st.lng * 1e6) / 1e6, pincode: '', address: '' };
+    try { const g = await get(`/geo?lat=${pick.lat}&lng=${pick.lng}`); pick.pincode = g.pincode || ''; pick.address = g.address || ''; } catch (_) { /* the pin alone is enough */ }
+    onPick(pick);
+  });
+  requestAnimationFrame(draw);
+}
+
 // "Use my current location": the phone's GPS point, then the street address for it (looked up by the shop's server).
 // The map link stays with the address so the delivery person finds the house even when the street name is missing.
 async function locateMe(btn) {
@@ -908,15 +984,30 @@ function addressSheet(a = {}, onSaved = () => {}) {
   const c = sheet(`<h2>${a.id ? 'Edit address' : 'Add a new address'}</h2><form>
     <div class="seg3">${['Home', 'Work', 'Other'].map((l) => `<label class="${(a.label || 'Home') === l ? 'on' : ''}"><input type="radio" name="label" value="${l}" ${(a.label || 'Home') === l ? 'checked' : ''}>${ico(addrIcon(l))}${l}</label>`).join('')}</div>
     <div class="field"><label>House / flat number, street and area</label><textarea name="address" rows="3" required>${esc(a.address || '')}</textarea>${locBtn('locA')}</div>
+    <input type="hidden" name="lat" value="${a.lat ?? ''}"><input type="hidden" name="lng" value="${a.lng ?? ''}">
+    <div class="row-line pin-row">${ico('pin')}<span class="rl-t"><b id="pinTxt">${a.lat !== null && a.lat !== undefined && a.lat !== '' ? 'Map pin set' : 'No map pin yet'}</b>
+      <small>${QUICK() ? 'Needed for home delivery: the rider goes to this pin.' : 'Helps the delivery person find the house.'}</small></span>
+      <button type="button" class="link" id="pinA">${a.lat !== null && a.lat !== undefined && a.lat !== '' ? 'Move pin' : 'Set pin'}</button></div>
     <div class="field"><label>Landmark (optional)</label><input name="landmark" value="${esc(a.landmark || '')}" placeholder="Near the temple, opposite the school…"></div>
     <div class="field"><label>PIN code (optional)</label><input name="pincode" inputmode="numeric" maxlength="6" value="${esc(a.pincode || '')}"></div>
+    <div class="grid2f"><div class="field"><label>Receiver's name (if someone else)</label><input name="recipient" value="${esc(a.recipient || '')}" maxlength="80"></div>
+      <div class="field"><label>Receiver's mobile</label><input name="recipient_phone" inputmode="tel" value="${esc(a.recipient_phone || '')}" maxlength="13"></div></div>
     <label class="show"><input type="checkbox" name="make_default" ${a.is_default || !(S.addresses || []).length ? 'checked' : ''}> Use as my default address</label>
     <div class="perr"></div><button class="btn-g wide" style="margin-top:12px">Save address</button></form>`);
   $$('.seg3 input', c).forEach((r) => r.addEventListener('change', () => $$('.seg3 label', c).forEach((l) => l.classList.toggle('on', $('input', l).checked))));
+  const form = $('form', c);
+  const setPin = (g) => { form.lat.value = g.lat; form.lng.value = g.lng; $('#pinTxt', c).textContent = 'Map pin set'; $('#pinA', c).textContent = 'Move pin'; };
+  $('#pinA', c).addEventListener('click', () => {
+    const now = { id: a.id, label: form.label.value, address: form.address.value, landmark: form.landmark.value, pincode: form.pincode.value, recipient: form.recipient.value,
+      recipient_phone: form.recipient_phone.value, is_default: form.make_default.checked, lat: form.lat.value, lng: form.lng.value };
+    pinSheet(now.lat ? now : null, (g) => addressSheet({ ...now, lat: g.lat, lng: g.lng, pincode: now.pincode || g.pincode,
+      address: now.address || (g.address ? `House no. , ${g.address}` : '') }, onSaved));
+  });
   $('#locA', c).addEventListener('click', async (e) => {
     const f = $('form', c);
     try {
       const g = await locateMe(e.currentTarget);
+      setPin(g);
       f.address.value = withPin(noPin(f.address.value) || (g.address ? `House no. , ${g.address}` : ''), g).slice(0, 250);
       if (g.pincode && !f.pincode.value) f.pincode.value = g.pincode;
       toast('Location added. Please add your house or flat number.');
@@ -927,7 +1018,9 @@ function addressSheet(a = {}, onSaved = () => {}) {
     e.preventDefault();
     const f = e.target;
     try {
-      const r = await post('/account/addresses', { id: a.id, label: f.label.value, address: f.address.value, landmark: f.landmark.value, pincode: f.pincode.value, make_default: f.make_default.checked });
+      if (QUICK() && !f.lat.value) throw new Error('Set the map pin for this address (Set pin), so the rider finds the house.');
+      const r = await post('/account/addresses', { id: a.id, label: f.label.value, address: f.address.value, landmark: f.landmark.value, pincode: f.pincode.value, make_default: f.make_default.checked,
+        lat: f.lat.value, lng: f.lng.value, recipient: f.recipient.value, recipient_phone: f.recipient_phone.value });
       S.addresses = r.addresses;
       const acct = await get('/account'); S.me = acct.me;
       closeSheet(); toast('Address saved'); onSaved(r.id);
@@ -991,6 +1084,14 @@ async function cartView() {
   if (!addrs.some((a) => a.id === S.addrId)) S.addrId = (addrs.find((a) => a.is_default) || addrs[0] || {}).id || 0;
   const sel = addrs.find((a) => a.id === S.addrId);
   const c = cartSums();
+  // Shiprocket Quick: a live price for this basket, address pin and payment; asked again when any of them changes or it expires
+  const qk = QUICK() && S.mode === 'delivery' && !!S.me;
+  const hasPin = (a) => a && a.lat !== null && a.lat !== undefined && a.lat !== '';
+  const qkDrop = !qk ? null : sel ? (hasPin(sel) ? { address_id: sel.id } : null) : S.pin ? { lat: S.pin.lat, lng: S.pin.lng, pincode: S.pin.pincode || '' } : null;
+  const qkKey = qk ? JSON.stringify([qkDrop, Object.entries(S.cart).sort(), S.pay]) : '';
+  const expMs = (d) => (d && d.expires_at ? new Date(`${d.expires_at.replace(' ', 'T')}+05:30`).getTime() : 0);
+  if (qk && S.dq && (S.dq.key !== qkKey || (S.dq.data.available && expMs(S.dq.data) < Date.now()))) S.dq = null;
+  const dq = qk ? S.dq : null;
   const dc = deliveryCharge(c.total);
   const minOrder = paise(s.online_min_order);
   const days = S.info.slots || [];
@@ -1000,15 +1101,21 @@ async function cartView() {
   const earn = s.loyalty_enabled === '1' ? Math.floor(Math.floor(c.total / 10000) * per) : 0;
   const short = S.me && S.mode === 'delivery' && c.total < minOrder ? minOrder - c.total : 0;   // below the delivery minimum
   const placeLabel = !S.me ? 'Log in to order' : short ? `Add ${rs(short)} more for delivery` : 'Place Order';
-  const closed = s.online_enabled !== '1' || !!short || !S.slot;
-  const free = paise(s.online_free_delivery_above);
+  const closed = s.online_enabled !== '1' || !!short || !S.slot || (qk && !(dq && dq.data.available));
+  const free = freeAbove();
+  const qkLine = !qk ? '' : !qkDrop ? `<div class="qk-note">${ico('pin')}<span>Set the delivery pin on the map, so the rider finds your house.</span>
+      <button type="button" class="btn-o sm" id="setPin">${sel ? 'Set pin' : 'Set pin'}</button></div>`
+    : !dq ? `<div class="qk-note wait">${ico('scooter')}<span>Checking the delivery charge for this address…</span></div>`
+      : dq.data.available ? `<div class="qk-note ok">${ico('scooter')}<span><b>Delivery charge ${paise(dq.data.delivery_charge) ? rs(paise(dq.data.delivery_charge)) : 'FREE'}</b>${dq.data.eta ? ` · arrives in about ${esc(dq.data.eta)}` : ''}
+          ${dq.data.free ? '<br><b class="okc">Free delivery applied</b>' : dq.data.need_more ? `<br>Add <b>${rs(paise(dq.data.need_more))}</b> more for free delivery` : ''}${dq.data.test ? '<br><small>(test price)</small>' : ''}</span></div>`
+        : `<div class="qk-note bad">${ico('alert')}<span>${esc(dq.data.message)}</span>${s.online_pickup === '1' ? '<button type="button" class="btn-o sm" data-mode="pickup">Takeaway</button>' : ''}</div>`;
   const both = s.online_delivery === '1' && s.online_pickup === '1';
   const where = S.mode === 'delivery'
     ? (!S.me ? '<p class="small mut" style="margin:0 0 8px">Log in to choose your delivery address.</p>'
       : sel ? `<div class="row-line">${ico(addrIcon(sel.label))}<span class="rl-t"><b>${esc(sel.label)}</b><small>${esc(addrLine(sel))}</small></span>
           <button type="button" class="link" id="chAddr">Change</button></div>`
         : `<div class="field"><label for="addrText">Delivery address with landmark <span class="req">(required)</span></label><textarea id="addrText" rows="3" required
-            placeholder="House / flat no., street, area, landmark">${esc(S.me.address || '')}</textarea>${locBtn('locC')}</div>`)
+            placeholder="House / flat no., street, area, landmark">${esc(S.typedAddr ?? S.me.address ?? '')}</textarea>${locBtn('locC')}</div>`)
     : `<div class="row-line">${ico('store')}<span class="rl-t"><b>Collect at the counter</b><small>${esc(s.address || s.name)}</small></span></div>`;
   view().innerHTML = `${appbar('My Basket', `<button class="ab-btn" id="clearB" aria-label="Empty the basket">${ico('trash')}</button>`)}${closedNote()}
     <div class="page"><div class="cart-cols"><div class="main-col">
@@ -1023,7 +1130,7 @@ async function cartView() {
         <div class="qpill"><button data-d="-1" class="${q <= step(it) ? 'del' : ''}" aria-label="${q <= step(it) ? 'Remove' : 'Less'}">${ico(q <= step(it) ? 'trash' : 'minus')}</button>
           <b>${fmtQ(q, it)}</b><button data-d="1" aria-label="More">${ico('plus')}</button></div></div>`).join('')}
       <a class="add-more" href="#">${ico('plus')}Add more items</a></div>
-    <div class="box"><h3>${S.mode === 'delivery' ? 'Delivery' : 'Takeaway'}</h3>${where}
+    <div class="box"><h3>${S.mode === 'delivery' ? 'Delivery' : 'Takeaway'}</h3>${where}${qkLine}
       <div class="row-line">${ico('clock')}<span class="rl-t"><b>${S.slot ? esc(slotText(S.slot)) : 'No time slots open now'}</b>
         <small>${S.mode === 'delivery' ? 'Delivery time' : 'Pickup time'}</small></span>${days.length ? '<button type="button" class="link" id="chTime">Change</button>' : ''}</div></div>
     <div class="box"><h3>If an item is not available</h3>
@@ -1051,7 +1158,7 @@ async function cartView() {
     </div><div class="side">
     <div class="box"><h3>Bill details</h3>
       <div class="bill-row"><span>Items total</span><span>${rs(c.total)}</span></div>
-      ${S.mode === 'delivery' ? `<div class="bill-row"><span>Delivery charge</span><span>${dc ? rs(dc) : '<b class="okc">FREE</b>'}</span></div>` : ''}
+      ${S.mode === 'delivery' ? `<div class="bill-row"><span>Delivery charge</span><span>${qk && !(dq && dq.data.available) ? '–' : dc ? rs(dc) : '<b class="okc">FREE</b>'}</span></div>` : ''}
       <div class="bill-row total"><span>To pay (approx.)</span><span>${rs(c.total + dc)}</span></div>
       ${c.saved > 0 ? `<div class="save-strip">You save ${rs(c.saved)} on this order</div>` : ''}
       ${earn > 0 ? `<p class="small okc" style="margin:10px 0 0">You earn about ${earn} loyalty point${earn === 1 ? '' : 's'}${S.me && Number(S.me.points) ? ` (you have ${Number(S.me.points)})` : ''}.</p>` : ''}
@@ -1063,13 +1170,30 @@ async function cartView() {
   $$('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
   if ($('#chTime')) $('#chTime').addEventListener('click', timeSheet);
   if ($('#chAddr')) $('#chAddr').addEventListener('click', addrPicker);
+  if ($('#addrText')) $('#addrText').addEventListener('input', (e) => { S.typedAddr = e.target.value; });
+  if ($('#setPin')) $('#setPin').addEventListener('click', () => {
+    if (sel) addressSheet(sel, () => cartView());
+    else pinSheet(S.pin, (g) => { S.pin = g; if (!(S.typedAddr || '').trim() && g.address) S.typedAddr = `House no. , ${g.address}${g.pincode ? ` - ${g.pincode}` : ''}`; closeSheet(); cartView(); });
+  });
+  // ask the courier's price after the page is drawn; draw again with it (and again when it expires)
+  if (qk && qkDrop && !dq && S.dqBusy !== qkKey) {
+    S.dqBusy = qkKey;
+    post('/delivery/quote', { ...qkDrop, pay: S.pay, lines: Object.entries(S.cart).map(([id, q]) => ({ id: Number(id), qty: String(q) })) })
+      .then((d) => { S.dq = { key: qkKey, data: d }; })
+      .catch((ex) => { S.dq = { key: qkKey, data: { available: false, kind: 'unavailable', message: ex.message } }; })
+      .finally(() => { S.dqBusy = ''; if (S.page === 'cart') cartView(); });
+  }
+  clearTimeout(S.dqTimer);
+  if (dq && dq.data.available) S.dqTimer = setTimeout(() => { if (S.page === 'cart') cartView(); }, Math.max(5000, expMs(dq.data) - Date.now() + 500));
   if ($('#locC')) $('#locC').addEventListener('click', async (e) => {
     const t = $('#addrText');
     try {
       const g = await locateMe(e.currentTarget);
       t.value = withPin(noPin(t.value) || [g.address ? `House no. , ${g.address}` : '', g.pincode].filter(Boolean).join(' - '), g).slice(0, 250);
+      S.typedAddr = t.value;
+      S.pin = { lat: g.lat, lng: g.lng, pincode: g.pincode || '' };
       toast('Location added. Please add your house or flat number.');
-      t.focus();
+      if (QUICK()) cartView(); else t.focus();
     } catch (ex) { if ($('#oerr')) $('#oerr').innerHTML = `<div class="err">${esc(ex.message)}</div>`; else toast(ex.message); }
   });
   $$('[name=sub]').forEach((r) => r.addEventListener('change', () => { S.sub = r.value; LS.set('mpc_sub', S.sub); $$('.pref label').forEach((l) => l.classList.toggle('on', $('input', l).checked)); }));
@@ -1101,13 +1225,20 @@ async function placeOrder() {
   const lines = Object.entries(S.cart).map(([id, q]) => ({ id: Number(id), qty: String(q) }));
   const body = { mode: S.mode, slot: S.slot, name: S.me.name, address: typed, address_id: S.mode === 'delivery' ? S.addrId || 0 : 0,
     notes: S.note, pay: S.pay, website: ($('#hpF') || {}).value || '', lines, sub_pref: S.sub, drop_note: S.mode === 'delivery' ? S.drop.join('; ') : '' };
+  if (QUICK() && S.mode === 'delivery') {             // the delivery price the customer sees on this page, and the pin
+    if (!S.dq || !S.dq.data.available) { fail('Please wait for the delivery charge, or choose takeaway.'); return; }
+    Object.assign(body, { quote: S.dq.data.quote, accepted_total: S.dq.data.total });
+    if (!S.addrId && S.pin) Object.assign(body, { lat: S.pin.lat, lng: S.pin.lng, pincode: S.pin.pincode || '' });
+  }
   const btns = $$('[data-place]');
   btns.forEach((b) => { b.disabled = true; b.textContent = 'Placing order…'; });
   try {
     const r = await fetch('/api/shop/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json();
     if (r.status === 401) { S.me = null; S.after = '#cart'; location.hash = '#login'; return; }
-    if (r.status === 409) {                         // something sold out a moment ago: show the basket as it is now
+    if (r.status === 409) {                         // something sold out, or the delivery price changed: show the basket as it is now
+      if (d.requote) S.dq = null;
+      else if (d.total && S.dq && S.dq.data) Object.assign(S.dq.data, { total: d.total, delivery_charge: d.delivery_charge });
       toast(d.error);
       S.cartChecked = 0;
       await cartView();
@@ -1116,7 +1247,8 @@ async function placeOrder() {
     }
     if (!d.ok) throw new Error(d.error);
     if (typed && !body.address_id) {               // the first address typed here is kept for next time
-      try { S.addresses = (await post('/account/addresses', { address: typed, make_default: true })).addresses; } catch (_) { /* kept on the order anyway */ }
+      try { S.addresses = (await post('/account/addresses', { address: typed, make_default: true, ...(S.pin ? { lat: S.pin.lat, lng: S.pin.lng, pincode: S.pin.pincode || '' } : {}) })).addresses; } catch (_) { /* kept on the order anyway */ }
+      S.typedAddr = undefined; S.pin = null;
     }
     const mine = LS.get('mpc_orders', []);
     mine.unshift({ n: d.number, t: d.token, at: new Date().toISOString() });
@@ -1197,7 +1329,7 @@ async function trackView(token, quiet = false) {
     }
   };
   if (quiet && (S.page !== 'track' || location.hash !== `#o=${token}`)) return;
-  const sig = `${token}|${JSON.stringify([o.status, o.status_label, o.steps, o.agent, o.bill_no, o.bill_total, o.pay_ref, o.cod_due, o.can_cancel, o.invoice,
+  const sig = `${token}|${JSON.stringify([o.status, o.status_label, o.steps, o.agent, o.bill_no, o.bill_total, o.pay_ref, o.cod_due, o.can_cancel, o.invoice, o.delivery,
     o.lines.map((l) => [l.qty, l.note])])}`;
   if (quiet && S.trackSig === sig) { again(); return; }
   if (quiet && S.trackStatus && S.trackStatus !== `${token}|${o.status}`) { toast(`Order ${o.number}: ${o.status_label}`); if (!OPEN.includes(o.status)) loadActive(); }
@@ -1217,7 +1349,16 @@ async function trackView(token, quiet = false) {
         <div style="display:flex;gap:8px"><input name="ref" inputmode="text" placeholder="e.g. 431256789012" required><button class="btn-g sm">Send</button></div></form>`}
       <p class="small mut">Weighed items are billed at the exact weight; the shop settles any small difference.</p></div>` : '';
   const steps = (o.steps || []).map((st) => `<li class="${st.done ? 'done' : ''} ${st.current ? 'now' : ''}"><b>${esc(st.label)}</b>${st.at && st.done ? `<span>${esc(when(st.at))}</span>` : st.current ? '<span>In progress</span>' : ''}</li>`).join('');
-  const agent = o.agent && o.status === 'out' ? `<div class="box agent"><span class="ag-i">${ico('scooter')}</span><div class="ag-t"><small>Your delivery person</small>
+  const dv = o.delivery && o.delivery.by ? o.delivery : null;
+  const dlv = dv ? `<div class="box dlv"><h3>${ico('scooter')} Delivery by ${esc(dv.by)}</h3>
+      ${dv.state_label ? `<p class="dlv-now"><b>${esc(dv.state_label)}</b>${dv.eta && !['delivered', 'cancelled', 'returned'].includes(dv.state) ? ` · arriving ${esc(dv.eta)}` : ''}</p>` : '<p class="small mut">The shop calls a rider when your basket is packed.</p>'}
+      ${dv.tracking_url ? `<a class="btn-o wide" href="${esc(dv.tracking_url)}" target="_blank" rel="noopener">${ico('pin')}Track the rider</a>` : ''}
+      ${dv.rider ? `<p>${esc(dv.rider.name || 'Rider')} · <a class="okc" href="tel:${esc(dv.rider.phone)}">${ico('phone')}Call</a></p>` : ''}
+      ${dv.proof ? `<p><a class="okc" href="${esc(dv.proof)}" target="_blank" rel="noopener">Proof of delivery</a></p>` : ''}
+      ${dv.steps.length ? `<ol class="dtl">${dv.steps.map((x) => `<li><b>${esc(x.label)}</b><span>${esc(when(x.at))}</span></li>`).join('')}</ol>` : ''}
+      <div class="bill-row"><span>Payment</span><span>${esc(dv.payment.method)} · <b>${esc(dv.payment.status)}</b>${dv.payment.amount ? ` · ${rs(paise(dv.payment.amount))}` : ''}</span></div>
+      ${dv.refunded ? `<div class="bill-row"><span>Refunded</span><span>${rs(paise(dv.refunded.groceries) + paise(dv.refunded.delivery))}</span></div>` : ''}</div>` : '';
+  const agent = o.agent && o.agent.name && o.status === 'out' ? `<div class="box agent"><span class="ag-i">${ico('scooter')}</span><div class="ag-t"><small>Your delivery person</small>
       <b>${esc(o.agent.name)}</b>${o.agent.at ? `<span class="small mut">Left the shop ${esc(when(o.agent.at))}</span>` : ''}
       ${o.agent.tracking ? `<span class="small">${o.agent.tracking_url ? `<a class="okc" href="${esc(o.agent.tracking_url)}" target="_blank" rel="noopener">Track the delivery</a>` : `Tracking: ${esc(o.agent.tracking)}`}</span>` : ''}</div>
       ${o.agent.phone ? `<a class="btn-o sm" href="tel:${esc(o.agent.phone)}">${ico('phone')}Call</a>` : ''}</div>` : '';
@@ -1233,7 +1374,7 @@ async function trackView(token, quiet = false) {
       <div><div class="small">${o.mode === 'delivery' ? 'Home delivery' : 'Takeaway'} · ${esc(o.slot_label)}</div><div class="st">${esc(o.status_label)}</div>
       ${o.status === 'cancelled' && o.note ? `<div class="small">Reason: ${esc(o.note)}</div>` : ''}</div></div>
     ${payBox}${agent}${cod}
-    ${o.status !== 'cancelled' && steps ? `<div class="box"><ol class="steps">${steps}</ol></div>` : ''}
+    ${o.status !== 'cancelled' && steps ? `<div class="box"><ol class="steps">${steps}</ol></div>` : ''}${dlv}
     ${invoice}${choices}
     ${o.lines.some((l) => l.note) ? '<div class="notice">Some items were not available. They are not charged, and anything already paid for them is refunded.</div>' : ''}
     <div class="box"><h3>Items</h3>${o.lines.map((l) => `<div class="cl" ${l.note && !Number(l.qty) ? 'style="opacity:.55"' : ''}><span class="ce">${pic({ ...l })}</span>
@@ -1472,7 +1613,7 @@ function helpView() {
   const waNum = wa.length === 10 ? `91${wa}` : wa;
   const faq = [
     ['When will my order come?', `You choose the time when you order. Slots run from ${s.online_open || '8:00'} to ${s.online_close || '21:00'}. Your order page (Orders) shows each step as the shop does it: accepted, packed, ready or on the way, delivered.`],
-    ['What does delivery cost?', paise(s.online_delivery_charge) ? `${rs(paise(s.online_delivery_charge))} per order${paise(s.online_free_delivery_above) ? `, FREE above ${rs(paise(s.online_free_delivery_above))}` : ''}. Minimum order for delivery: ${rs(paise(s.online_min_order))}.` : 'Delivery is free.'],
+    ['What does delivery cost?', QUICK() ? `It depends on the distance and the basket: the exact delivery charge is shown in your basket before you order${freeAbove() ? `. FREE delivery when your items reach ${rs(freeAbove())}` : ''}. Delivery is by Shiprocket Quick riders, anywhere in Chennai they serve.` : paise(s.online_delivery_charge) ? `${rs(paise(s.online_delivery_charge))} per order${paise(s.online_free_delivery_above) ? `, FREE above ${rs(paise(s.online_free_delivery_above))}` : ''}. Minimum order for delivery: ${rs(paise(s.online_min_order))}.` : 'Delivery is free.'],
     ['How do I pay?', `Pay on delivery (cash or UPI), or pay online by UPI after placing the order${s.upi_id ? ` (UPI ID ${s.upi_id})` : ''}.`],
     ['Fruits and vegetables are sold by weight. What will I pay?', 'They are weighed when your order is packed. The bill shows the exact weight and price; it can be a little more or less than the basket.'],
     ['Something is missing or not fresh', 'Call or WhatsApp the shop. Items not available are not charged; anything already paid for them is refunded.'],

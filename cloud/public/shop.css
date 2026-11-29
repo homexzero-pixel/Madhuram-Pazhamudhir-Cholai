@@ -925,3 +925,36 @@ body[data-page=welcome] .bnav, body[data-page=welcome] .pcbar, body[data-page=we
 .loc-btn { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; }
 .loc-btn svg { width: 16px; height: 16px; }
 .req { color: #c62828; font-weight: 500; font-size: .85em; }
+
+/* home delivery by Shiprocket Quick: the delivery charge at checkout, the map pin, the delivery steps on the order page */
+.qk-note { display: flex; gap: 10px; align-items: center; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #f6f7f9; font-size: .9rem; line-height: 1.45; }
+.qk-note > svg { width: 20px; height: 20px; flex: none; color: var(--ink2); }
+.qk-note > span { flex: 1; }
+.qk-note.ok { background: #eef8f0; }
+.qk-note.ok > svg { color: #0c831f; }
+.qk-note.bad { background: #fff3f1; color: #8a2a1c; }
+.qk-note.wait { opacity: .8; }
+.qk-note .btn-o { flex: none; }
+.pin-s { display: flex; gap: 8px; margin-bottom: 8px; }
+.pin-s input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #ddd; border-radius: 10px; font: inherit; }
+.pin-r { display: grid; gap: 4px; margin-bottom: 8px; }
+.pin-hit { display: flex; gap: 8px; align-items: center; text-align: left; padding: 8px 10px; border: 1px solid #eee; border-radius: 10px; background: #fff; font: inherit; font-size: .88rem; cursor: pointer; }
+.pin-hit svg { width: 16px; height: 16px; flex: none; color: #0c831f; }
+.pin-map { position: relative; height: 280px; border-radius: 14px; overflow: hidden; background: #e8eef0; touch-action: none; cursor: grab; user-select: none; }
+.pin-map:active { cursor: grabbing; }
+.pin-tiles img { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+.pin-mk { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -100%); color: #d32f2f; pointer-events: none; filter: drop-shadow(0 2px 2px #0005); }
+.pin-mk svg { width: 40px; height: 40px; fill: #fff; }
+.pin-z { position: absolute; right: 8px; top: 8px; display: grid; gap: 4px; }
+.pin-z button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid #ccc; background: #fff; font-size: 1.2rem; cursor: pointer; }
+.pin-c { position: absolute; right: 4px; bottom: 2px; font-size: .65rem; background: #fffc; padding: 0 4px; border-radius: 4px; }
+.pin-row { margin: -4px 0 8px; }
+.grid2f { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 380px) { .grid2f { grid-template-columns: 1fr; } }
+.dlv h3 { display: flex; align-items: center; gap: 8px; }
+.dlv h3 svg { width: 20px; height: 20px; }
+.dlv-now { margin: 4px 0 10px; }
+.dtl { list-style: none; margin: 12px 0; padding: 0 0 0 14px; border-left: 2px solid #cfe3d3; }
+.dtl li { position: relative; padding: 0 0 10px 10px; display: flex; flex-direction: column; }
+.dtl li::before { content: ''; position: absolute; left: -21px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #0c831f; }
+.dtl li span { font-size: .8rem; color: var(--ink2); }

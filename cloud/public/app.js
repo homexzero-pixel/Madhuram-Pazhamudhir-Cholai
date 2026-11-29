@@ -401,7 +401,7 @@ function pickCounter(after) {
 // ------------------------------------------------------------------ frame, menu and routing
 // [route, label, permission, icon, group]
 const MENU = [
-  ['bill', 'Billing', 'bill', 'bill', 'Sales'], ['orders', 'Online orders', 'orders', 'bag', 'Sales'], ['bills', 'Bills', 'bill', 'file', 'Sales'],
+  ['bill', 'Billing', 'bill', 'bill', 'Sales'], ['orders', 'Online orders', 'orders', 'bag', 'Sales'], ['delivery', 'Delivery', 'orders', 'scooter', 'Sales'], ['bills', 'Bills', 'bill', 'file', 'Sales'],
   ['returns', 'Returns', 'bill', 'undo', 'Sales'], ['cash', 'Cash closing', 'cash', 'wallet', 'Sales'],
   ['products', 'Products & stock', 'stock_view', 'box', 'Stock'], ['lowstock', 'Low stock', 'stock_view', 'alert', 'Stock'],
   ['customers', 'Customers', 'customers', 'users', 'People'], ['staff', 'Staff', 'users', 'user', 'People'],

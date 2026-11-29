@@ -33,4 +33,28 @@ async function reverse(latRaw, lngRaw) {
   return out;
 }
 
-module.exports = { reverse };
+// Address search for the map pin (OpenStreetMap Nominatim), limited to Chennai and nearby; results kept for a day.
+async function search(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (t.length < 3) return [];
+  const key = `s:${t.toLowerCase()}`;
+  const hit = cache.get(key);
+  if (hit && hit.at > Date.now() - 86400000) return hit.out;
+  const wait = last + 1100 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  last = Date.now();
+  let out = [];
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: /chennai/i.test(t) ? t : `${t}, Chennai`, format: 'jsonv2',
+      addressdetails: 1, limit: 6, countrycodes: 'in', viewbox: '79.85,13.45,80.45,12.55', bounded: 1 })}`, {
+      headers: { 'User-Agent': 'MadhuramPazhamudhirSolai-shop/1.0 (+https://madhurampazhamudhirsolai.com)', 'Accept-Language': 'en' }, signal: AbortSignal.timeout(8000) });
+    const d = r.ok ? await r.json() : [];
+    out = (Array.isArray(d) ? d : []).map((x) => ({ name: String(x.display_name || '').split(', ').slice(0, 4).join(', ').slice(0, 160),
+      lat: Math.round(Number(x.lat) * 1e6) / 1e6, lng: Math.round(Number(x.lon) * 1e6) / 1e6,
+      pincode: /^\d{6}$/.test((x.address || {}).postcode || '') ? x.address.postcode : '' })).filter((x) => Number.isFinite(x.lat));
+  } catch (_) { out = []; }
+  cache.set(key, { at: Date.now(), out });
+  return out;
+}
+
+module.exports = { reverse, search };

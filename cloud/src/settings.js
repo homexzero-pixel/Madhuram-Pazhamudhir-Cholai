@@ -68,10 +68,35 @@ const DEFAULTS = {
   ai_billing_enabled: '0',         // (off: the billing site's AI page was taken out)
   ai_daily_tokens: '300000',       // the whole shop's daily AI budget (tokens)
   ai_customer_daily: '25',         // questions one customer may ask per day
+  // ---- home delivery by Shiprocket Quick (Owner → Delivery settings; src/delivery). 'own' = the shop's own delivery person
+  // and the flat charge above; 'quick' = a live Shiprocket Quick price for each basket and address.
+  delivery_provider: 'own',
+  pickup_lat: '13.0167807',        // proposed from the public store listing: the owner confirms the riders' entrance
+  pickup_lng: '80.1763917',
+  pickup_address: 'Madhuram Super Market, Manapakkam Main Road, Manapakkam, Chennai, Tamil Nadu 600125',
+  pickup_pincode: '600125',
+  pickup_contact: '',
+  pickup_phone: '',
+  pickup_note: '',                 // e.g. "Riders collect at the side door near the vegetables"
+  pickup_sr_location: '',          // the pickup location's nickname in the Shiprocket account (Settings → Pickup addresses)
+  pickup_confirmed: '0',
+  delivery_store_fee: '20',        // the shop's fee added once to the courier's price of every paid home delivery (shown as part of one delivery charge)
+  free_delivery_on: '0',
+  free_delivery_above: '',         // merchandise after item discounts reaches this → no delivery charge (the shop pays the courier)
+  delivery_plan_rate: '10',        // planning estimate only (₹ per road km): Area estimates screen
+  delivery_quote_minutes: '10',    // shop policy: how long a courier price is used when the courier gives no expiry
+  delivery_tax_basis: '',          // 'inclusive' (the courier's rate already has GST) or 'plus_gst18'; must be chosen before live prices are charged
+  delivery_cod_full: '0',          // the contracted Quick partner collects the full bill in cash (confirmed in writing): offer cash on delivery
+  delivery_pack_g: '300',          // bags and packing added to every basket's weight
+  delivery_piece_g: '250',         // weight of one piece when a product has no weight
+  delivery_bike_max_kg: '15',      // heavier baskets need a larger vehicle: staff check the price
 };
+// Owner-only (Delivery settings), never changed through the general Settings form.
+const DELIVERY_KEYS = Object.keys(DEFAULTS).filter((k) => /^(delivery_|pickup_|free_delivery_)/.test(k));
 const SHOP_PUBLIC = ['name', 'name_ta', 'tagline', 'address', 'phone', 'upi_id', 'online_enabled', 'online_pickup', 'online_delivery', 'online_open',
   'online_close', 'online_min_order', 'online_delivery_charge', 'online_free_delivery_above', 'online_area',
-  'loyalty_enabled', 'loyalty_points_per_100', 'loyalty_point_value', 'loyalty_min_redeem', 'support_whatsapp', 'referral_points', 'price_stores'];
+  'loyalty_enabled', 'loyalty_points_per_100', 'loyalty_point_value', 'loyalty_min_redeem', 'support_whatsapp', 'referral_points', 'price_stores',
+  'delivery_provider', 'free_delivery_on', 'free_delivery_above', 'delivery_cod_full'];
 const PHOTO_NAME = /^b_[0-9a-f]{8}\.(jpg|png|webp)$/;
 const photoUrl = (name) => (PHOTO_NAME.test(name || '') ? `/img/p/${name}` : null);
 // Festivals on fixed dates; the owner sets others (Diwali, Vinayagar Chathurthi…) with a name and dates.
@@ -184,4 +209,4 @@ async function shopSettings() {
 // "NO.1,ARCOT PETTAI\nManapakkam" → "NO.1,ARCOT PETTAI, Manapakkam" for places that show the address on one line
 const oneLine = (a) => String(a || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join(', ');
 
-module.exports = { SHOP_UPI, upiId, upiQr, festival, photoUrl, shopBanners, shopSettings, DEFAULTS, load, save, publicSettings, counters, upgrade, oneLine, cached, noteBillingUrl, reset: () => { cache = null; last = null; } };
+module.exports = { DELIVERY_KEYS, SHOP_UPI, upiId, upiQr, festival, photoUrl, shopBanners, shopSettings, DEFAULTS, load, save, publicSettings, counters, upgrade, oneLine, cached, noteBillingUrl, reset: () => { cache = null; last = null; } };

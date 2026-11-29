@@ -79,6 +79,11 @@ const statusPill = (o) => `<span class="pill ${{ new: 'bad', cancelled: 'off', d
 function nextStep(o) {
   if (o.status === 'new') return ['accept', 'Accept'];
   if (!o.sale_id && ['accepted', 'ready', 'out'].includes(o.status)) return can('bill') ? ['bill', 'Bill & pack'] : null;
+  if (o.mode === 'delivery' && o.delivery_provider === 'quick') {        // Shiprocket Quick: ready for the rider, then call the rider
+    if (o.status === 'packing') return ['ready', 'Ready for pickup'];
+    if (o.status === 'ready') return ['courier_accepted', 'rider_assigned', 'arrived'].includes(o.delivery_state) ? null : can('dispatch') ? ['quick', 'Dispatch with Shiprocket Quick'] : null;
+    if (o.status === 'out') return ['complete', 'Process completed'];
+  }
   if (o.status === 'packing') return o.mode === 'delivery' ? ['dispatch', 'Out for delivery'] : ['ready', 'Ready for pickup'];
   if (['ready', 'out'].includes(o.status)) return ['complete', 'Process completed'];
   return null;
@@ -100,7 +105,7 @@ App.views.orders = async (main) => {
     ${orders.length ? `<table><tr><th>Order</th><th>Slot</th><th>Customer</th><th class="hide-sm">Type</th><th>Status</th><th>Payment</th><th class="r">Amount</th><th></th></tr>
       ${orders.map((o) => { const n = nextStep(o); return `<tr class="click" data-id="${o.id}"><td><b>${esc(o.number)}</b><div class="small muted">${o.items} items${o.bill_no ? ` · ${esc(o.bill_no)}` : ''}</div></td>
       <td>${esc(o.slot_label)}</td><td>${esc(o.name)}<div class="small muted">${esc(o.phone)}</div></td>
-      <td class="hide-sm">${o.mode === 'delivery' ? 'Delivery' : 'Takeaway'}${o.agent_name ? `<div class="small muted">${esc(o.agent_name)}</div>` : ''}</td>
+      <td class="hide-sm">${o.mode === 'delivery' ? 'Delivery' : 'Takeaway'}${o.agent_name ? `<div class="small muted">${esc(o.agent_name)}</div>` : ''}${o.delivery_provider === 'quick' ? `<div class="small muted">Shiprocket Quick${o.delivery_state ? ` · ${esc(o.delivery_state.replace(/_/g, ' '))}` : ''}</div>` : ''}</td>
       <td>${statusPill(o)}</td><td>${payTag(o)}</td>
       <td class="r">${inr(o.bill_total || Money.rs(Money.paise(o.est_items) + Money.paise(o.delivery_charge)))}</td>
       <td class="r">${n ? `<button class="small ${n[0] === 'complete' || n[0] === 'accept' ? 'primary' : ''}" data-go="${n[0]}" data-oid="${o.id}">${esc(n[1])}</button>` : ''}</td></tr>`; }).join('')}</table>`
@@ -142,6 +147,7 @@ async function orderStep(kind, id) {
   if (kind === 'ready') { const r = await api(`/orders/${id}/ready`, { method: 'POST', body: {} }); sendUpdate(r.whatsapp, 'Ready for pickup.'); route(); return; }
   if (kind === 'bill') { await billAtCounter(id); return; }
   if (kind === 'dispatch') { dispatchDialog(id); return; }
+  if (kind === 'quick') { await window.quickDispatch(id); return; }
   if (kind === 'complete') { await completeDialog(id); return; }
   if (kind === 'cancel') cancelDialog(id);
 }
@@ -202,6 +208,7 @@ async function completeDialog(id) {
     <form>${cod ? `<h3 style="margin:14px 0 6px">Cash on delivery: ${inr(p.cod)}</h3>
       <label class="row" style="font-weight:400;flex-wrap:nowrap"><input type="radio" name="method" value="cash" checked style="width:auto"> Cash, handed in at <b>${esc(myCounter() || 'this counter')}</b> (goes into its cash drawer)</label>
       <label class="row" style="font-weight:400;flex-wrap:nowrap"><input type="radio" name="method" value="upi" style="width:auto"> Paid by UPI to the delivery person or the shop</label>
+      ${p.quick ? '<label class="row" style="font-weight:400;flex-wrap:nowrap"><input type="radio" name="method" value="courier" style="width:auto"> Collected by the Shiprocket rider (the courier pays it into the bank later)</label>' : ''}
       <div id="upiRef" hidden><label>UPI transaction number (UTR)</label><input name="ref" value="${esc(p.pay_ref)}"></div>`
     : `<p class="ok">Already paid: ${p.payments.map((x) => `${esc(x.method.toUpperCase())} ${inr(x.amount)}${x.reference ? ` (${esc(x.reference)})` : ''}`).join(', ')}.</p>`}
       <div class="actions"><button type="button" data-close>Back</button><button class="primary">Process completed</button></div></form>`);
@@ -265,13 +272,14 @@ async function orderDialog(id) {
     <div class="actions" style="justify-content:flex-start">
       ${n ? `<button class="primary" data-step="${n[0]}">${esc(n[1])}</button>` : ''}
       ${o.status === 'packing' && o.mode === 'pickup' ? '<button data-step="complete">Process completed</button>' : ''}
-      ${o.status === 'out' ? '<button data-step="dispatch">Change delivery person</button>' : ''}
+      ${o.status === 'out' && o.delivery_provider !== 'quick' ? '<button data-step="dispatch">Change delivery person</button>' : ''}
       ${o.status === 'accepted' && !o.sale_id && can('bill') && (!n || n[0] !== 'bill') ? '<button data-step="bill">Bill & pack</button>' : ''}
       <a class="btn" target="_blank" rel="noopener" href="${esc(waLink(whatsapp.phone, whatsapp.text))}">WhatsApp the customer</a>
       <button id="opack">Print packing list</button>
       ${open ? '<button class="danger" data-step="cancel">Cancel order</button>' : ''}
-      <button data-close>Close</button></div>`);
+      <button data-close>Close</button></div>${o.mode === 'delivery' ? '<div id="odlv"></div>' : ''}`);
   d.classList.add('wide');
+  if (o.mode === 'delivery' && window.loadDeliveryPanel) window.loadDeliveryPanel(d, id, o);
   const lineChange = async (lineId, qty) => {
     const r = await api(`/orders/${id}/line`, { method: 'POST', body: { line_id: lineId, qty } });
     d.close();
@@ -301,6 +309,8 @@ async function orderDialog(id) {
     setTimeout(() => window.print(), 50);
   });
 }
+
+window.orderDialogOpen = (id) => orderDialog(id);
 
 function posterPrint() {
   const s = App.settings;

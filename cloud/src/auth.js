@@ -9,10 +9,10 @@ const scrypt = promisify(crypto.scrypt);
 
 const PERMISSIONS = ['bill', 'price_override', 'discount_approve', 'cancel_bill', 'stock_view', 'products', 'receive',
   'cash', 'reopen_shift', 'reports', 'settings', 'users', 'backup', 'customers', 'refund', 'credit_sale', 'purchase', 'supplier_pay',
-  'orders', 'daily', 'photos', 'gst'];
+  'orders', 'daily', 'photos', 'gst', 'dispatch', 'delivery_settings', 'delivery_accounts'];
 // The shop's rule: only the owner sees the dashboard and reports (and the day's figures), changes GST, manages staff logins and
 // downloads backups (they hold every bill). Every other login can do everything else.
-const OWNER_ONLY = ['reports', 'users', 'backup', 'gst'];
+const OWNER_ONLY = ['reports', 'users', 'backup', 'gst', 'delivery_settings', 'delivery_accounts'];
 const STAFF = new Set(PERMISSIONS.filter((p) => !OWNER_ONLY.includes(p)));
 const ROLE_PERMS = {
   owner: new Set(PERMISSIONS),

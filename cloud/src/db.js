@@ -102,6 +102,36 @@ const COLUMNS = [
   // the customer's choices at checkout: what to do when an item is not available, notes for the delivery person
   ['online_orders', 'sub_pref', "VARCHAR(8) NOT NULL DEFAULT 'call'"],
   ['online_orders', 'drop_note', "VARCHAR(200) NOT NULL DEFAULT ''"],
+  // home delivery by Shiprocket Quick (src/delivery): the drop pin and the pricing as the customer accepted it, kept on the order
+  // (later edits to the customer's addresses never change it); payment, cash on delivery and the courier's state.
+  // Undo: src/migrations/2026-11-29-delivery-down.sql (older orders keep delivery_provider '' = the shop's own delivery).
+  ['customer_addresses', 'lat', 'DECIMAL(9,6) NULL'],
+  ['customer_addresses', 'lng', 'DECIMAL(9,6) NULL'],
+  ['customer_addresses', 'recipient', "VARCHAR(80) NOT NULL DEFAULT ''"],
+  ['customer_addresses', 'recipient_phone', "VARCHAR(15) NOT NULL DEFAULT ''"],
+  ['online_orders', 'delivery_provider', "VARCHAR(20) NOT NULL DEFAULT ''"],
+  ['online_orders', 'drop_lat', 'DECIMAL(9,6) NULL'],
+  ['online_orders', 'drop_lng', 'DECIMAL(9,6) NULL'],
+  ['online_orders', 'drop_pincode', "VARCHAR(6) NOT NULL DEFAULT ''"],
+  ['online_orders', 'recipient', "VARCHAR(80) NOT NULL DEFAULT ''"],
+  ['online_orders', 'recipient_phone', "VARCHAR(15) NOT NULL DEFAULT ''"],
+  ['online_orders', 'quote_id', 'INT NULL'],
+  ['online_orders', 'pricing', 'TEXT NULL'],
+  ['online_orders', 'simulated', 'TINYINT NOT NULL DEFAULT 0'],
+  ['online_orders', 'delivery_state', "VARCHAR(20) NOT NULL DEFAULT ''"],
+  ['online_orders', 'pay_status', "VARCHAR(12) NOT NULL DEFAULT ''"],
+  ['online_orders', 'pay_verified_ref', "VARCHAR(40) NOT NULL DEFAULT ''"],
+  ['online_orders', 'pay_verified_paise', 'INT NULL'],
+  ['online_orders', 'pay_verified_at', 'DATETIME NULL'],
+  ['online_orders', 'pay_verified_by', 'INT NULL'],
+  ['online_orders', 'settlement', "VARCHAR(12) NOT NULL DEFAULT ''"],
+  ['online_orders', 'cod_status', "VARCHAR(16) NOT NULL DEFAULT ''"],
+  ['online_orders', 'cod_expected_paise', 'INT NULL'],
+  ['online_orders', 'cod_collected_paise', 'INT NULL'],
+  ['online_orders', 'cod_remitted_paise', 'INT NOT NULL DEFAULT 0'],
+  ['online_orders', 'cod_deduction_paise', 'INT NOT NULL DEFAULT 0'],
+  ['online_orders', 'cod_remit_date', 'DATE NULL'],
+  ['online_orders', 'cod_remit_ref', "VARCHAR(60) NOT NULL DEFAULT ''"],
 ];
 
 // The tables and columns. Checked only when they changed since the last start (a fingerprint is kept in settings), so a

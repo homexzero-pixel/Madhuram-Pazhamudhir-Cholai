@@ -497,3 +497,140 @@ CREATE TABLE IF NOT EXISTS email_codes (
   ip VARCHAR(45) NOT NULL DEFAULT '',
   KEY (email)
 );
+
+-- ---------------------------------------------------------------- home delivery by Shiprocket Quick (src/delivery)
+-- A live courier price for one basket and one drop pin; the order keeps a copy of the pricing (online_orders.pricing).
+CREATE TABLE IF NOT EXISTS delivery_quotes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  token CHAR(32) NOT NULL UNIQUE,
+  customer_id INT NULL,
+  basket_hash CHAR(40) NOT NULL,
+  drop_lat DECIMAL(9,6) NOT NULL,
+  drop_lng DECIMAL(9,6) NOT NULL,
+  drop_pincode VARCHAR(6) NOT NULL DEFAULT '',
+  pickup_key VARCHAR(40) NOT NULL DEFAULT '',
+  weight_g INT NOT NULL,
+  cod TINYINT NOT NULL DEFAULT 0,
+  provider VARCHAR(20) NOT NULL,
+  simulated TINYINT NOT NULL DEFAULT 0,
+  courier_name VARCHAR(80) NOT NULL DEFAULT '',
+  courier_id VARCHAR(20) NOT NULL DEFAULT '',
+  quote_ref VARCHAR(60) NOT NULL DEFAULT '',
+  currency CHAR(3) NOT NULL DEFAULT 'INR',
+  components TEXT NULL,
+  tax_basis VARCHAR(12) NOT NULL DEFAULT '',
+  eta VARCHAR(60) NOT NULL DEFAULT '',
+  courier_paise INT NOT NULL,
+  store_fee_paise INT NOT NULL,
+  merch_paise INT NOT NULL,
+  discount_paise INT NOT NULL,
+  customer_paise INT NOT NULL,
+  policy TEXT NULL,
+  provider_expiry TINYINT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL,
+  expires_at DATETIME NOT NULL,
+  order_id INT NULL,
+  KEY (customer_id), KEY (created_at)
+);
+-- One try at sending an order with a courier (a retry, rebooking or manual booking is a new row; failed ones stay).
+CREATE TABLE IF NOT EXISTS delivery_attempts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  order_id INT NOT NULL,
+  attempt_no INT NOT NULL,
+  dispatch_key VARCHAR(60) NOT NULL UNIQUE,
+  merchant_ref VARCHAR(50) NOT NULL,
+  provider VARCHAR(20) NOT NULL,
+  manual TINYINT NOT NULL DEFAULT 0,
+  simulated TINYINT NOT NULL DEFAULT 0,
+  state VARCHAR(16) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT '',
+  raw_status VARCHAR(80) NOT NULL DEFAULT '',
+  sr_order_id VARCHAR(30) NOT NULL DEFAULT '',
+  shipment_id VARCHAR(30) NOT NULL DEFAULT '',
+  awb VARCHAR(40) NOT NULL DEFAULT '',
+  courier_name VARCHAR(80) NOT NULL DEFAULT '',
+  courier_id VARCHAR(20) NOT NULL DEFAULT '',
+  tracking_url VARCHAR(250) NOT NULL DEFAULT '',
+  rider_name VARCHAR(80) NOT NULL DEFAULT '',
+  rider_phone VARCHAR(15) NOT NULL DEFAULT '',
+  eta VARCHAR(60) NOT NULL DEFAULT '',
+  pod_url VARCHAR(250) NOT NULL DEFAULT '',
+  pickup_note VARCHAR(250) NOT NULL DEFAULT '',
+  quoted_paise INT NULL,
+  booked_paise INT NULL,
+  invoiced_paise INT NULL,
+  wallet_paise INT NULL,
+  credit_paise INT NOT NULL DEFAULT 0,
+  extra_paise INT NOT NULL DEFAULT 0,
+  cancel_charge_paise INT NOT NULL DEFAULT 0,
+  error VARCHAR(250) NOT NULL DEFAULT '',
+  needs_check TINYINT NOT NULL DEFAULT 0,
+  checked_note VARCHAR(200) NOT NULL DEFAULT '',
+  created_by INT NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  KEY (order_id), KEY (awb), KEY (shipment_id)
+);
+-- The order's delivery story, append-only: every step by staff, by the courier (webhook / status lookup) or by the system.
+CREATE TABLE IF NOT EXISTS delivery_events (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  order_id INT NOT NULL,
+  attempt_id INT NULL,
+  status VARCHAR(20) NOT NULL,
+  raw_status VARCHAR(120) NOT NULL DEFAULT '',
+  event_time DATETIME NOT NULL,
+  received_at DATETIME NOT NULL,
+  source VARCHAR(12) NOT NULL,
+  reason VARCHAR(250) NOT NULL DEFAULT '',
+  applied TINYINT NOT NULL DEFAULT 1,
+  dedupe CHAR(40) NULL UNIQUE,
+  user_id INT NULL,
+  KEY (order_id, id)
+);
+-- Money back to a customer for an order (grocery and delivery fee kept apart) and what the courier charged the shop.
+CREATE TABLE IF NOT EXISTS delivery_refunds (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  order_id INT NOT NULL,
+  goods_paise INT NOT NULL DEFAULT 0,
+  delivery_paise INT NOT NULL DEFAULT 0,
+  courier_charge_paise INT NOT NULL DEFAULT 0,
+  method VARCHAR(10) NOT NULL DEFAULT '',
+  reference VARCHAR(60) NOT NULL DEFAULT '',
+  note VARCHAR(200) NOT NULL DEFAULT '',
+  user_id INT NULL,
+  at DATETIME NOT NULL,
+  KEY (order_id), KEY (at)
+);
+-- Lines from the courier's statement / wallet / remittance export, matched to attempts by AWB or merchant reference.
+CREATE TABLE IF NOT EXISTS courier_statement (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  line_hash CHAR(40) NOT NULL UNIQUE,
+  kind VARCHAR(16) NOT NULL,
+  awb VARCHAR(40) NOT NULL DEFAULT '',
+  merchant_ref VARCHAR(50) NOT NULL DEFAULT '',
+  reference VARCHAR(80) NOT NULL DEFAULT '',
+  amount_paise INT NOT NULL,
+  line_date DATE NOT NULL,
+  attempt_id INT NULL,
+  order_id INT NULL,
+  imported_at DATETIME NOT NULL,
+  user_id INT NULL,
+  KEY (awb), KEY (line_date)
+);
+-- Chennai planning points (Chennai_Delivery_Estimates.xlsx): road km from the shop pin to named localities and ward points.
+CREATE TABLE IF NOT EXISTS delivery_areas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  kind VARCHAR(6) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  alt_name VARCHAR(120) NOT NULL DEFAULT '',
+  ward INT NULL,
+  zone VARCHAR(40) NOT NULL DEFAULT '',
+  road_km DECIMAL(7,2) NOT NULL,
+  lat DECIMAL(9,6) NOT NULL,
+  lng DECIMAL(9,6) NOT NULL,
+  ref VARCHAR(40) NOT NULL DEFAULT '',
+  origin VARCHAR(40) NOT NULL,
+  source VARCHAR(250) NOT NULL DEFAULT '',
+  collected DATE NULL,
+  KEY (name)
+);

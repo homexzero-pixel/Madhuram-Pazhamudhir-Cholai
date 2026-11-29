@@ -18,6 +18,7 @@ const events = require('./events');
 const loyalty = require('./loyalty');
 const shop = require('./shop');
 const { audit, approvedBy } = require('./auth');
+const delivery = require('./delivery');
 const { paise, milli, rs, qtyDb, qtyStr, lineAmount, financialYear, nowIST, UserError } = require('./money');
 
 const { OPEN, DELIVERY_SKU } = stock;
@@ -43,6 +44,7 @@ async function accept(id, user) {
     if (o.status !== 'new') throw new UserError(said(o, 'only a new order can be accepted.'));
     const now = nowIST();
     await q("UPDATE online_orders SET status='accepted', accepted_at=COALESCE(accepted_at, ?), updated_at=? WHERE id=?", [now, now, id]);
+    await delivery.event(q, o.id, 'store_accepted', { source: 'staff', user: user.id });
     await audit({ user_id: user.id, action: 'online_order', summary: `Online order ${o.number}: accepted` }, q);
     await events.emit(q, 'ORDER_ACCEPTED', { order_id: o.id, number: o.number });
   });
@@ -51,11 +53,12 @@ async function accept(id, user) {
 async function markReady(id, user) {
   return db.tx(async (q) => {
     const o = await lockOrder(q, id);
-    if (o.mode !== 'pickup') throw new UserError('This is a home delivery: use "Out for delivery".');
+    if (o.mode !== 'pickup' && o.delivery_provider !== 'quick') throw new UserError('This is a home delivery: use "Out for delivery".');
     if (!o.sale_id) throw new UserError('Bill & pack this order at the counter first (the invoice goes in the bag).');
     if (o.status !== 'packing') throw new UserError(said(o, 'it cannot be marked ready.'));
     const now = nowIST();
     await q("UPDATE online_orders SET status='ready', ready_at=?, updated_at=? WHERE id=?", [now, now, id]);
+    await delivery.event(q, o.id, 'ready_for_pickup', { source: 'staff', user: user.id });
     await audit({ user_id: user.id, action: 'online_order', summary: `Online order ${o.number}: ready for pickup` }, q);
     await events.emit(q, 'ORDER_READY', { order_id: o.id, number: o.number });
   });
@@ -71,7 +74,7 @@ async function dispatch(id, data, user) {
     const o = await lockOrder(q, id);
     if (o.mode !== 'delivery') throw new UserError('This is a takeaway order: use "Ready for pickup".');
     if (!o.sale_id) throw new UserError('Bill & pack this order at the counter first (the invoice goes with the delivery).');
-    if (!['packing', 'out'].includes(o.status)) throw new UserError(said(o, 'it cannot be sent out.'));
+    if (!['packing', 'ready', 'out'].includes(o.status)) throw new UserError(said(o, 'it cannot be sent out.'));
     const now = nowIST();
     await q(`UPDATE online_orders SET status='out', dispatched_at=?, agent_name=?, agent_phone=?, tracking=?, updated_at=? WHERE id=?`,
       [now, name, phone, tracking, now, id]);
@@ -89,7 +92,7 @@ async function completePreview(id) {
     WHERE l.sale_id=? ORDER BY l.id`, [o.sale_id]);
   return { id: o.id, number: o.number, mode: o.mode, status: o.status, bill_no: o.bill_no, total: o.bill_total, cod: o.cod_due || '0.00',
     payments: o.payments, agent: o.agent_name ? { name: o.agent_name, phone: o.agent_phone } : null, stock_pending: !!o.stock_pending,
-    pay_ref: o.pay_ref || '',
+    pay_ref: o.pay_ref || '', quick: o.delivery_provider === 'quick',
     lines: lines.filter((l) => l.sku !== DELIVERY_SKU).map((l) => ({ name: l.name, unit: l.unit, qty: qtyStr(milli(l.qty)), amount: l.net,
       on_hand: qtyStr(milli(l.on_hand)) })) };
 }
@@ -120,6 +123,8 @@ async function complete(id, data, user) {
         await q('INSERT INTO cash_moves (shift_id, kind, amount, reason, user_id, at) VALUES (?,?,?,?,?,?)',
           [shift.id, 'cod', rs(cod), `Cash on delivery ${o.number} (${sale.bill_no})`, user.id, now]);
         shiftId = shift.id;
+      } else if (how === 'courier' && o.delivery_provider === 'quick') {
+        ref = 'COURIER';                                    // the rider collected it; the courier pays it into the bank later (remittance)
       } else if (how === 'upi') {
         ref = cleanRef(data.ref);
         if (ref.length < 6) throw new UserError('Type the UPI transaction number (UTR) from the payment.');
@@ -127,7 +132,7 @@ async function complete(id, data, user) {
       } else {
         throw new UserError(`Choose how the ₹${rs(cod)} was received: cash or UPI.`);
       }
-      settle = how;
+      settle = how === 'courier' ? 'rider' : how;          // 'rider': collected by the Shiprocket rider (settle_method holds 6 letters)
     }
 
     // the goods leave the shop now: stock out (first expiry first), reservation released
@@ -149,6 +154,11 @@ async function complete(id, data, user) {
     }
     await q(`UPDATE online_orders SET status='done', completed_at=?, completed_by=?, settle_method=?, settle_ref=?, settle_shift_id=?, updated_at=? WHERE id=?`,
       [now, user.id, settle, ref, shiftId, now, o.id]);
+    if (cod > 0) {
+      await q("UPDATE online_orders SET cod_status=IF(cod_status IN ('remitted','part_remitted'), cod_status, 'collected'), cod_collected_paise=?, cod_expected_paise=COALESCE(cod_expected_paise, ?) WHERE id=?", [cod, cod, o.id]);
+      if (settle !== 'rider') await q('UPDATE online_orders SET cod_remitted_paise=?, cod_status=\'remitted\', cod_remit_date=? WHERE id=?', [cod, now.slice(0, 10), o.id]);
+    }
+    await delivery.event(q, o.id, 'completed', { source: 'staff', user: user.id, reason: `Bill ${sale.bill_no}${cod ? `, cash on delivery ₹${rs(cod)} (${settle})` : ''}` });
     await audit({ user_id: user.id, action: 'online_order', value: rs(cod),
       summary: `Online order ${o.number}: process completed (${sale.bill_no}, ₹${sale.total}${cod ? `, cash on delivery ₹${rs(cod)} by ${settle}${ref ? ` ${ref}` : ''}` : ''})` }, q);
     await events.emit(q, 'ORDER_COMPLETED', { order_id: o.id, number: o.number, bill_no: sale.bill_no, total: sale.total, cod: rs(cod), settle });
@@ -213,6 +223,9 @@ async function cancel(id, data, user) {
     const o = await lockOrder(q, id);
     if (!OPEN.includes(o.status)) throw closed(o);
     if (o.sale_id && !approver) throw new UserError('This order was billed a moment ago: cancel again (a manager must approve).', 409);
+    if (await q.one("SELECT id FROM delivery_attempts WHERE order_id=? AND state IN ('requested','unknown','booked') AND status NOT IN ('delivered','returned')", [o.id])) {
+      throw new UserError('A Shiprocket rider is booked for this order: cancel the rider booking first (Delivery section of the order).');
+    }
     let credit = null;
     if (!o.sale_id) {
       const lines = await q('SELECT item_id, qty FROM online_order_lines WHERE order_id=?', [o.id]);
@@ -229,6 +242,7 @@ async function cancel(id, data, user) {
     const now = nowIST();
     await q(`UPDATE online_orders SET status='cancelled', status_note=?, cancelled_at=?, void_return_id=?, updated_at=? WHERE id=?`,
       [note, now, credit ? credit.id : null, now, o.id]);
+    await delivery.event(q, o.id, 'order_cancelled', { source: 'staff', user: user.id, reason: note });
     await audit({ user_id: user.id, approver_id: approver, action: 'online_order', value: credit ? credit.total : '0',
       summary: `Online order ${o.number}: cancelled – ${note}${credit ? ` (credit note ${credit.no})` : ''}` }, q);
     await events.emit(q, 'ORDER_CANCELLED', { order_id: o.id, number: o.number, credit_note: credit ? credit.no : null });

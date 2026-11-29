@@ -336,6 +336,7 @@ async function checkout(user, body) {
         for (const itemId of new Set([...want.keys(), ...had.keys()])) await stock.hold(q, itemId, (want.get(itemId) || 0) - (had.get(itemId) || 0));
         await q(`UPDATE online_orders SET sale_id=?, status='packing', packed_at=?, accepted_at=COALESCE(accepted_at, ?), updated_at=? WHERE id=?`,
           [id, now, now, now, order.id]);
+        await require('./delivery').event(q, order.id, 'packed', { source: 'staff', user: user.id, reason: `Bill ${billNo}` });
         await events.emit(q, 'ORDER_INVOICED', { order_id: order.id, number: order.number, bill_no: billNo, total: rs(total),
           cod: rs(pays.filter((x) => x.method === 'cod').reduce((t, x) => t + x.amount, 0)) });
       }

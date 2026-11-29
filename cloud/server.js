@@ -14,7 +14,7 @@ function securityHeaders(req, res, next) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; " +
+    "default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; " +
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -41,6 +41,17 @@ function createApp() {
     }
     events.kick();
     return res.json({ ok: true });
+  });
+
+  // Shiprocket's tracking webhook (Settings → API → Webhooks): JSON, security token in the x-api-key header. The address may not
+  // contain "shiprocket", "sr" or "kr". Billing site only; always answers 200 to a genuine call so Shiprocket keeps sending.
+  app.post('/hooks/courier-updates', express.json({ limit: '256kb' }), async (req, res) => {
+    const delivery = require('./src/delivery');
+    if (req.site === 'shop' || !delivery.webhookOk(req)) return res.status(403).json({ ok: false });
+    try { return res.json({ ok: true, ...(await delivery.webhook(req.body)) }); } catch (e) {
+      console.error('courier webhook', e.message);
+      return res.json({ ok: true, error: 'saved for retry' });
+    }
   });
 
   // No other website may call this API from a browser; changes only from this site's own pages; requests per minute capped.
@@ -117,7 +128,7 @@ function createApp() {
     if (!err.expose) console.error(new Date().toISOString(), req.method, req.originalUrl, err);
     const status = err.expose ? err.status || 400 : 500;
     if (res.headersSent) return res.end();
-    return res.status(status).json({ ok: false, error: err.expose ? err.message : 'Something went wrong on the server. Try again.' });
+    return res.status(status).json({ ok: false, error: err.expose ? err.message : 'Something went wrong on the server. Try again.', ...(err.expose && err.extra ? err.extra : {}) });
   });
   return app;
 }
