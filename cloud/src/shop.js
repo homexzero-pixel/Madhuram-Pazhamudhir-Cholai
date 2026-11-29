@@ -322,7 +322,7 @@ const publicOrder = async (token, viewer = null) => {
     est_items: o.est_items, delivery_charge: o.delivery_charge, est_total: o.est_total, bill_no: o.bill_no, bill_total: o.bill_total,
     cod_due: o.status === 'done' ? null : o.cod_due || null, invoice: mine && o.status === 'done' && !!o.sale_id,
     can_cancel: mine && ['new', 'accepted'].includes(o.status) && !o.sale_id,
-    shop: { name: cfg.name, phone: cfg.phone, upi_id: cfg.upi_id } };
+    shop: { name: cfg.name, phone: cfg.phone, upi_id: settings.upiId(cfg) } };
   if (mine) Object.assign(out, { name: o.name, address: o.address, pay_pref: o.pay_pref, pay_ref: o.pay_ref || '', notes: o.notes,
     sub_pref: o.sub_pref, sub_label: SUB_PREF[o.sub_pref] || SUB_PREF.call, drop_note: o.drop_note });
   else Object.assign(out, { name: String(o.name || '').split(' ')[0], pay_pref: o.pay_pref, pay_ref: '' });

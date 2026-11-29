@@ -18,7 +18,8 @@ function securityHeaders(req, res, next) {
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), payment=()');
+  // the customers' site may ask for the phone's location ("Use my current location" for the delivery address)
+  res.setHeader('Permissions-Policy', `geolocation=(${site.siteOf(req) !== 'billing' ? 'self' : ''}), microphone=(), payment=()`);
   if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   next();
 }

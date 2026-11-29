@@ -888,15 +888,41 @@ async function loadAddresses(force = false) {
   if (!S.addresses || force) S.addresses = (await get('/account/addresses')).addresses;
   return S.addresses;
 }
+// "Use my current location": the phone's GPS point, then the street address for it (looked up by the shop's server).
+// The map link stays with the address so the delivery person finds the house even when the street name is missing.
+async function locateMe(btn) {
+  if (!navigator.geolocation) throw new Error('This phone or browser cannot share its location. Please type the address.');
+  const old = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = `${ico('locate')}Finding your location…`;
+  try {
+    const pos = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }))
+      .catch((e) => { throw new Error(e && e.code === 1 ? 'Location is blocked. Allow location for this site in the browser settings, or type the address.' : 'Could not find your location. Please type the address.'); });
+    return await get(`/geo?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}`);
+  } finally { btn.disabled = false; btn.innerHTML = old; }
+}
+const noPin = (t) => String(t || '').replace(/\s*Map: \S+$/, '').trim();
+const withPin = (text, g) => `${noPin(text)} Map: ${g.map}`.trim();
+const locBtn = (id) => `<button type="button" class="btn-o sm loc-btn" id="${id}">${ico('locate')}Use my current location</button>`;
+
 function addressSheet(a = {}, onSaved = () => {}) {
   const c = sheet(`<h2>${a.id ? 'Edit address' : 'Add a new address'}</h2><form>
     <div class="seg3">${['Home', 'Work', 'Other'].map((l) => `<label class="${(a.label || 'Home') === l ? 'on' : ''}"><input type="radio" name="label" value="${l}" ${(a.label || 'Home') === l ? 'checked' : ''}>${ico(addrIcon(l))}${l}</label>`).join('')}</div>
-    <div class="field"><label>House / flat number, street and area</label><textarea name="address" rows="2" required>${esc(a.address || '')}</textarea></div>
+    <div class="field"><label>House / flat number, street and area</label><textarea name="address" rows="3" required>${esc(a.address || '')}</textarea>${locBtn('locA')}</div>
     <div class="field"><label>Landmark (optional)</label><input name="landmark" value="${esc(a.landmark || '')}" placeholder="Near the temple, opposite the school…"></div>
     <div class="field"><label>PIN code (optional)</label><input name="pincode" inputmode="numeric" maxlength="6" value="${esc(a.pincode || '')}"></div>
     <label class="show"><input type="checkbox" name="make_default" ${a.is_default || !(S.addresses || []).length ? 'checked' : ''}> Use as my default address</label>
     <div class="perr"></div><button class="btn-g wide" style="margin-top:12px">Save address</button></form>`);
   $$('.seg3 input', c).forEach((r) => r.addEventListener('change', () => $$('.seg3 label', c).forEach((l) => l.classList.toggle('on', $('input', l).checked))));
+  $('#locA', c).addEventListener('click', async (e) => {
+    const f = $('form', c);
+    try {
+      const g = await locateMe(e.currentTarget);
+      f.address.value = withPin(noPin(f.address.value) || (g.address ? `House no. , ${g.address}` : ''), g).slice(0, 250);
+      if (g.pincode && !f.pincode.value) f.pincode.value = g.pincode;
+      toast('Location added. Please add your house or flat number.');
+      f.address.focus();
+    } catch (ex) { $('.perr', c).innerHTML = `<div class="err">${esc(ex.message)}</div>`; }
+  });
   $('form', c).addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
@@ -981,7 +1007,8 @@ async function cartView() {
     ? (!S.me ? '<p class="small mut" style="margin:0 0 8px">Log in to choose your delivery address.</p>'
       : sel ? `<div class="row-line">${ico(addrIcon(sel.label))}<span class="rl-t"><b>${esc(sel.label)}</b><small>${esc(addrLine(sel))}</small></span>
           <button type="button" class="link" id="chAddr">Change</button></div>`
-        : `<div class="field"><label for="addrText">Delivery address with landmark</label><textarea id="addrText" rows="2">${esc(S.me.address || '')}</textarea></div>`)
+        : `<div class="field"><label for="addrText">Delivery address with landmark <span class="req">(required)</span></label><textarea id="addrText" rows="3" required
+            placeholder="House / flat no., street, area, landmark">${esc(S.me.address || '')}</textarea>${locBtn('locC')}</div>`)
     : `<div class="row-line">${ico('store')}<span class="rl-t"><b>Collect at the counter</b><small>${esc(s.address || s.name)}</small></span></div>`;
   view().innerHTML = `${appbar('My Basket', `<button class="ab-btn" id="clearB" aria-label="Empty the basket">${ico('trash')}</button>`)}${closedNote()}
     <div class="page"><div class="cart-cols"><div class="main-col">
@@ -1010,7 +1037,12 @@ async function cartView() {
       <label class="pch pch-cash ${S.pay === 'cash' ? 'on' : ''}"><input type="radio" name="pay" value="cash" ${S.pay === 'cash' ? 'checked' : ''}><span class="pci">${ico('cash')}</span>
         <b>${S.mode === 'delivery' ? 'Cash on delivery' : 'Pay at pickup'}</b><span>Cash or UPI when you ${S.mode === 'delivery' ? 'receive the order' : 'collect it'}</span><i class="pck">${ico('check')}</i></label>
       <label class="pch pch-upi ${S.pay === 'upi' ? 'on' : ''}"><input type="radio" name="pay" value="upi" ${S.pay === 'upi' ? 'checked' : ''}><span class="pci">${ico('qr')}</span>
-        <b>Pay now by UPI</b><span>GPay, PhonePe, Paytm${s.upi_id ? ` · ${esc(s.upi_id)}` : ''}: scan the QR after placing the order</span><i class="pck">${ico('check')}</i></label></div></div>
+        <b>Pay online by UPI</b><span>GPay, PhonePe, Paytm${s.upi_id ? ` · ${esc(s.upi_id)}` : ''}</span><i class="pck">${ico('check')}</i></label></div>
+      <div class="upi-pre" id="upiPre" ${S.pay === 'upi' ? '' : 'hidden'}>
+        ${S.info.upi_qr ? `<img class="qr" src="${esc(S.info.upi_qr)}" alt="The shop's UPI QR code" loading="lazy">` : ''}
+        <div>${s.upi_id ? `<div class="upi-id">UPI ID: <b>${esc(s.upi_id)}</b> <button class="link" id="copyUpi2" type="button">${ico('copy')}Copy</button></div>` : ''}
+        <p class="small mut" style="margin:6px 0 0">Place the order first. The next page has a <b>Pay in a UPI app</b> button with the exact amount filled in,
+        or scan this QR in any UPI app. Then type the UPI reference number there.</p></div></div></div>
     <div class="box"><div class="field" style="margin:0"><label for="noteF">Note for the shop (optional)</label>
       <input id="noteF" placeholder="e.g. ripe bananas, small tomatoes" value="${esc(S.note)}" maxlength="300"></div>
       <input id="hpF" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true"><div id="oerr"></div></div>
@@ -1031,6 +1063,15 @@ async function cartView() {
   $$('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
   if ($('#chTime')) $('#chTime').addEventListener('click', timeSheet);
   if ($('#chAddr')) $('#chAddr').addEventListener('click', addrPicker);
+  if ($('#locC')) $('#locC').addEventListener('click', async (e) => {
+    const t = $('#addrText');
+    try {
+      const g = await locateMe(e.currentTarget);
+      t.value = withPin(noPin(t.value) || [g.address ? `House no. , ${g.address}` : '', g.pincode].filter(Boolean).join(' - '), g).slice(0, 250);
+      toast('Location added. Please add your house or flat number.');
+      t.focus();
+    } catch (ex) { if ($('#oerr')) $('#oerr').innerHTML = `<div class="err">${esc(ex.message)}</div>`; else toast(ex.message); }
+  });
   $$('[name=sub]').forEach((r) => r.addEventListener('change', () => { S.sub = r.value; LS.set('mpc_sub', S.sub); $$('.pref label').forEach((l) => l.classList.toggle('on', $('input', l).checked)); }));
   $$('[data-drop]').forEach((b) => b.addEventListener('click', () => {
     const d = b.dataset.drop;
@@ -1039,7 +1080,11 @@ async function cartView() {
     b.classList.toggle('on'); b.setAttribute('aria-pressed', String(S.drop.includes(d)));
   }));
   $('#noteF').addEventListener('input', (e) => { S.note = e.target.value; });
-  $$('[name=pay]').forEach((r) => r.addEventListener('change', () => { S.pay = r.value; LS.set('mpc_pay', S.pay); $$('label.pch').forEach((l) => l.classList.toggle('on', $('input', l).checked)); }));
+  $$('[name=pay]').forEach((r) => r.addEventListener('change', () => {
+    S.pay = r.value; LS.set('mpc_pay', S.pay); $$('label.pch').forEach((l) => l.classList.toggle('on', $('input', l).checked));
+    if ($('#upiPre')) $('#upiPre').hidden = S.pay !== 'upi';
+  }));
+  if ($('#copyUpi2')) $('#copyUpi2').addEventListener('click', async () => { try { await navigator.clipboard.writeText(s.upi_id); toast('UPI ID copied'); } catch (_) { /* ignore */ } });
   $$('[data-place]').forEach((b) => b.addEventListener('click', placeOrder));
   $('#clearB').addEventListener('click', () => { if (confirm('Remove everything from the basket?')) { S.cart = {}; saveCart(); cartView(); } });
   drawBars();
@@ -1272,10 +1317,18 @@ function authView(kind) {
     login: `<form id="af"><div class="field"><label>Mobile number</label><input name="phone" inputmode="tel" autocomplete="tel" required placeholder="10-digit mobile number"></div>
       <div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div>
       <label class="show"><input type="checkbox" id="showpw"> Show password</label><div id="aerr"></div>
-      <button class="btn-g">Log in</button><p class="small" style="text-align:center;margin-top:16px"><a href="#forgot" class="okc">Forgot password?</a></p></form>`,
+      <button class="btn-g">Log in</button><p class="small" style="text-align:center;margin-top:16px"><a href="#forgot" class="okc">Forgot password?</a></p>
+      ${S.emailCodes ? `<a class="btn-o wide" href="#emaillogin">${ico('mail')}Log in with a code sent to your email ID</a>` : ''}</form>`,
+    emaillogin: `<form id="af"><p class="small mut">Type the <b>email ID</b> saved in your account. We send a <b>6-digit login code to that email ID</b>.</p>
+      <div class="field"><label for="emF">Email ID for the login code</label><input id="emF" name="email" type="email" inputmode="email" autocomplete="email" required placeholder="yourname@gmail.com"></div>
+      <div class="field" id="otpBox" hidden><label for="ecF">6-digit code sent to your email ID</label><input id="ecF" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        <p class="small mut" style="margin:6px 0 0">Not in your inbox? Look in Spam or Promotions. <button type="button" class="link" id="resend">Send the code again</button></p></div>
+      <div id="aerr"></div><button class="btn-g" id="abtn">Send code to my email ID</button>
+      <p class="small" style="text-align:center;margin-top:16px"><a href="#login" class="okc">Log in with mobile number and password</a></p></form>`,
     signup: `<form id="af"><div class="field"><label>Your name</label><input name="name" autocomplete="name" required></div>
       <div class="field"><label>Mobile number</label><input name="phone" inputmode="tel" autocomplete="tel" required placeholder="10-digit mobile number"></div>
       <div class="field"><label>Create a password (at least 6 letters or numbers)</label><input name="password" type="password" autocomplete="new-password" required minlength="6"></div>
+      <div class="field"><label>Email ID (optional): to log in later with a code sent to your email ID</label><input name="email" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com"></div>
       <div class="field"><label>Referral code from a friend (optional)</label><input name="ref" value="${esc(ref)}" maxlength="12" autocapitalize="characters"></div>
       <label class="show"><input type="checkbox" id="showpw"> Show password</label>
       ${S.sms ? `<div class="field" id="otpBox" hidden><label>6-digit code sent by SMS</label><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
@@ -1290,9 +1343,9 @@ function authView(kind) {
       : `<p style="text-align:center">To set a new password, please call the shop${S.info.shop.phone ? ` on <a href="tel:${esc(S.info.shop.phone)}" class="okc"><b>${esc(S.info.shop.phone)}</b></a>` : ''}.
       The shop sets a new password for your mobile number.</p><a class="btn-o wide" href="#login">Back to log in</a>`,
   };
-  view().innerHTML = `${appbar(kind === 'forgot' ? 'Forgot password' : kind === 'signup' ? 'Sign up' : 'Log in')}<div class="page"><div class="auth">
+  view().innerHTML = `${appbar(kind === 'forgot' ? 'Forgot password' : kind === 'signup' ? 'Sign up' : kind === 'emaillogin' ? 'Log in with email code' : 'Log in')}<div class="page"><div class="auth">
     <div class="auth-head"><img src="/img/shop-icon-192.png?v=3" alt=""><h1>${kind === 'forgot' ? 'Forgot password' : kind === 'signup' ? 'Create your account' : 'Welcome back'}</h1>
-    <p>${esc(S.info.shop.name)}</p></div>${kind === 'forgot' ? '' : tabs}${forms[kind]}</div></div>`;
+    <p>${esc(S.info.shop.name)}</p></div>${kind === 'forgot' || kind === 'emaillogin' ? '' : tabs}${forms[kind]}</div></div>`;
   drawBars();
   const f = $('#af');
   if (!f) return;
@@ -1310,17 +1363,27 @@ function authView(kind) {
     codeSent = true; $('#otpBox').hidden = false; f.code.focus();
     toast('Code sent by SMS');
   };
-  if ($('#resend')) $('#resend').addEventListener('click', () => sendCode('signup').catch((e) => err(e.message)));
+  const sendMail = async () => {
+    const r = await post('/account/email-code', { email: f.email.value });
+    codeSent = true; $('#otpBox').hidden = false; f.code.focus();
+    $('#abtn').textContent = 'Log in';
+    toast(`Code sent to ${r.email}`);
+  };
+  if ($('#resend')) $('#resend').addEventListener('click', () => (kind === 'emaillogin' ? sendMail() : sendCode('signup')).catch((e) => err(e.message)));
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); err('');
     const btn = $('button.btn-g', f); btn.disabled = true;
     try {
-      if (kind === 'login') {
+      if (kind === 'emaillogin') {
+        if (!codeSent) { await sendMail(); return; }
+        const r = await post('/account/email-login', { email: f.email.value, code: f.code.value });
+        await done(r.me, `Welcome, ${r.me.name}!`);
+      } else if (kind === 'login') {
         const r = await post('/account/login', { phone: f.phone.value, password: f.password.value });
         await done(r.me, `Welcome, ${r.me.name}!`);
       } else if (kind === 'signup') {
         if (S.sms && !codeSent) { await sendCode('signup'); btn.textContent = 'Create account'; return; }
-        const r = await post('/account/signup', { name: f.name.value, phone: f.phone.value, password: f.password.value, code: f.code ? f.code.value : '', ref: f.ref.value });
+        const r = await post('/account/signup', { name: f.name.value, phone: f.phone.value, password: f.password.value, code: f.code ? f.code.value : '', ref: f.ref.value, email: f.email.value });
         localStorage.removeItem('mpc_ref');
         await done(r.me, 'Account created');
       } else {
@@ -1384,7 +1447,7 @@ function editProfile() {
     <div class="field"><label>Mobile number</label><input name="phone" value="${esc(m.phone)}" inputmode="tel" autocomplete="tel"></div>
     <div class="field" id="pwRow" hidden><label>Your password (needed to change the number)</label><input name="password" type="password" autocomplete="current-password"></div>
     ${S.sms ? '<div class="field" id="codeRow" hidden><label>6-digit code sent to the new number</label><div style="display:flex;gap:8px"><input name="code" inputmode="numeric" maxlength="6"><button type="button" class="btn-o sm" id="sendC">Send code</button></div></div>' : ''}
-    <div class="field"><label>Email (optional, for bills and offers)</label><input name="email" type="email" value="${esc(m.email || '')}" autocomplete="email"></div>
+    <div class="field"><label>Email ID (optional): for a login code by email, bills and offers</label><input name="email" type="email" value="${esc(m.email || '')}" autocomplete="email"></div>
     <div class="perr"></div><button class="btn-g wide" style="margin-top:16px">Save</button></form>`);
   const f = $('form', c);
   f.phone.addEventListener('input', () => {
@@ -1744,7 +1807,7 @@ async function route() {
     if (h.startsWith('#o=')) await trackView(h.slice(3));
     else if (h === '#orders') await ordersView();
     else if (h === '#account') (S.me ? accountView() : authView('login'));
-    else if (h === '#login' || h === '#signup' || h === '#forgot') (S.me && h !== '#forgot' ? accountView() : authView(h.slice(1)));
+    else if (['#login', '#signup', '#forgot', '#emaillogin'].includes(h)) (S.me && h !== '#forgot' ? accountView() : authView(h.slice(1)));
     else if (h === '#help') helpView();
     else if (h === '#refer') await referView();
     else if (h === '#addresses') await addressesView();
@@ -1810,7 +1873,7 @@ async function begin() {
     }
     if (acct) {
       if (JSON.stringify(acct.me || null) !== JSON.stringify(S.me)) redo = true;
-      S.me = acct.me; S.sms = acct.sms;
+      S.me = acct.me; S.sms = acct.sms; S.emailCodes = !!acct.email_codes;
     }
     if (redo && ['home', 'cats', 'account', 'welcome'].includes(S.page)) route(); else drawBars();
   } else {
@@ -1818,7 +1881,7 @@ async function begin() {
       const [fresh, acct] = await Promise.all([infoP, acctP]);
       S.info = fresh;
       try { LS.set(INFO_KEY, fresh); } catch (_) { /* storage full */ }
-      if (acct) { S.me = acct.me; S.sms = acct.sms; }
+      if (acct) { S.me = acct.me; S.sms = acct.sms; S.emailCodes = !!acct.email_codes; }
     } catch (e) {
       view().innerHTML = `<div class="page">${emptyState('package', 'Could not open the shop', e.message, '<a class="btn-o" href="/">Try again</a>')}</div>`;
       if (window.Splash) Splash.done();

@@ -162,6 +162,20 @@ Owner phone: open the address in Chrome → ⋮ → **Install app** / Add to Hom
   check it in your UPI app before packing. (Card / netbanking through a payment gateway such as Cashfree needs their App ID
   and Secret Key; ask for it to be connected.)
 
+## Online payment, delivery address and email login codes (customers' site)
+
+- **Pay online by UPI:** at checkout the customer sees the shop's PhonePe QR and UPI ID `Q046158185@ybl`. After placing the order,
+  the order page has **Pay in a UPI app** (opens GPay / PhonePe / Paytm with the amount filled in), the QR and a box for the UPI
+  reference number. A UPI ID or QR photo saved in Settings is used instead of these.
+- **Delivery address is required** for home delivery. **Use my current location** (checkout and the address window) asks the phone
+  for its location, fills in the street and PIN code (OpenStreetMap, looked up by the server) and adds a Google Maps link to the
+  address, so the delivery person finds the house. The customer adds the house / flat number.
+- **Log in with a code sent to the email ID:** customers can add an email ID at sign up or in My profile (one account per email ID),
+  then log in with a 6-digit code sent to it. The code is sent from the shop's Hostinger mailbox. Set these in Hostinger, in the
+  customers' site's environment variables (never in the code or in chat), then restart the app:
+  `SMTP_HOST=smtp.hostinger.com`, `SMTP_PORT=465`, `SMTP_USER=<the shop's email ID>`, `SMTP_PASS=<its password>`,
+  optionally `SMTP_FROM`. Until they are set, the email login button is not shown.
+
 ## Search engines and AI agents (customers' site)
 
 The customers' site tells search engines and AI assistants what the shop is, in the ways they look for (src/agents.js,

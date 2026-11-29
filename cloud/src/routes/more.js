@@ -167,7 +167,7 @@ r.get('/shop/info', wrap(async (req, res) => {
   const secs = await require('../sections').list();
   ok(res, { shop: await settings.shopSettings(), cats: await shop.categories(), banners: settings.shopBanners(cfg), offers: await shop.offerSummary(),
     sections: secs, groups: require('../sections').GROUPS.map(([key, name]) => ({ key, name })).filter((g) => secs.some((x) => x.group === g.key)),
-    festival: settings.festival(cfg, nowIST().slice(0, 10)), upi_qr: settings.photoUrl(cfg.upi_qr), photos: PHOTOS,
+    festival: settings.festival(cfg, nowIST().slice(0, 10)), upi_qr: settings.upiQr(cfg), photos: PHOTOS,
     assistant: { ai: (await require('../ai/gateway').status('shop')).on },
     stores: String(cfg.price_stores || '').split(',').map(Number).filter((n) => n > 0 && n < 100000).slice(0, 8),
     slots: shop.slots(cfg).map((d) => ({
@@ -184,7 +184,7 @@ r.post('/shop/order', wrap(async (req, res) => ok(res, await shop.placeOrder(req
 const cust = require('../custauth');
 const meOut = (c) => (c ? { id: c.id, name: c.name, phone: c.phone, address: c.address || '', verified: !!c.verified, points: Number(c.points || 0),
   email: c.email || '' } : null);
-r.get('/shop/account', wrap(async (req, res) => ok(res, { me: meOut(await cust.current(req)), sms: cust.smsEnabled() })));
+r.get('/shop/account', wrap(async (req, res) => ok(res, { me: meOut(await cust.current(req)), sms: cust.smsEnabled(), email_codes: cust.emailEnabled() })));
 // The home page in one call: every row of products it shows (a phone on a slow network waits once instead of nine times)
 r.get('/shop/home', wrap(async (req, res) => {
   if ((await settings.load()).online_enabled !== '1') return ok(res, { closed: true, rails: {}, suggest: [], again: [] });
@@ -239,6 +239,14 @@ r.get('/shop-sections', need('products'), wrap(async (req, res) => ok(res, { sec
 r.post('/offers/bulk', need('products'), wrap(async (req, res) => ok(res, await catalog.bulkOffer(req.body || {}, req.user))));
 r.post('/offers/clear', need('products'), wrap(async (req, res) => ok(res, await catalog.clearOffers(req.body || {}, req.user))));
 r.post('/shop/account/otp', wrap(async (req, res) => ok(res, await cust.sendOtp(req.body.phone, req.body.purpose, clientIp(req)))));
+r.post('/shop/account/email-code', wrap(async (req, res) => ok(res, await cust.sendEmailCode((req.body || {}).email, clientIp(req)))));
+r.post('/shop/account/email-login', wrap(async (req, res) => {
+  const id = await cust.emailLogin((req.body || {}).email, (req.body || {}).code);
+  cust.setCookie(res, req, await cust.newSession(id));
+  ok(res, { me: meOut(await db.one('SELECT * FROM customers WHERE id=?', [id])) });
+}));
+// "Use my current location": the street address for a map point (OpenStreetMap), looked up by the shop's server
+r.get('/shop/geo', wrap(async (req, res) => ok(res, await require('../geo').reverse(req.query.lat, req.query.lng))));
 r.post('/shop/account/signup', wrap(async (req, res) => {
   const id = await cust.register(req.body || {});
   cust.setCookie(res, req, await cust.newSession(id));

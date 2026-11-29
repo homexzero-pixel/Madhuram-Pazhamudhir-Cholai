@@ -484,3 +484,16 @@ CREATE TABLE IF NOT EXISTS item_prices (
   sort INT NOT NULL DEFAULT 0,
   INDEX (item_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- one-time login codes sent to a customer's email ID (online shop)
+CREATE TABLE IF NOT EXISTS email_codes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(120) NOT NULL,
+  code_hash CHAR(64) NOT NULL,
+  created_at DATETIME NOT NULL,
+  expires_at DATETIME NOT NULL,
+  tries INT NOT NULL DEFAULT 0,
+  used TINYINT NOT NULL DEFAULT 0,
+  ip VARCHAR(45) NOT NULL DEFAULT '',
+  KEY (email)
+);

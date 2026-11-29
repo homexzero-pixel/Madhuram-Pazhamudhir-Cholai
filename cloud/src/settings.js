@@ -169,13 +169,19 @@ async function publicSettings() {
 
 const counters = (s) => s.counters.split(',').map((c) => c.trim()).filter(Boolean);
 
+// The shop's own PhonePe UPI (Terminal 5): used on the customers' site when Settings has no UPI ID / QR photo of its own.
+const SHOP_UPI = { id: 'Q046158185@ybl', qr: '/img/upi-qr.webp' };
+const upiId = (cfg) => String(cfg.upi_id || '').trim() || SHOP_UPI.id;
+const upiQr = (cfg) => photoUrl(cfg.upi_qr) || SHOP_UPI.qr;
+
 async function shopSettings() {
   const s = await load();
   const out = Object.fromEntries(SHOP_PUBLIC.map((k) => [k, s[k]]));
   out.address = oneLine(out.address);
+  out.upi_id = upiId(s);
   return out;
 }
 // "NO.1,ARCOT PETTAI\nManapakkam" → "NO.1,ARCOT PETTAI, Manapakkam" for places that show the address on one line
 const oneLine = (a) => String(a || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join(', ');
 
-module.exports = { festival, photoUrl, shopBanners, shopSettings, DEFAULTS, load, save, publicSettings, counters, upgrade, oneLine, cached, noteBillingUrl, reset: () => { cache = null; last = null; } };
+module.exports = { SHOP_UPI, upiId, upiQr, festival, photoUrl, shopBanners, shopSettings, DEFAULTS, load, save, publicSettings, counters, upgrade, oneLine, cached, noteBillingUrl, reset: () => { cache = null; last = null; } };

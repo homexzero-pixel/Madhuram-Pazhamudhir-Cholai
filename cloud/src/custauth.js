@@ -85,7 +85,7 @@ function setCookie(res, req, token, maxAge = DAYS * 86400) {
   res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${req.secure ? '; Secure' : ''}`);
 }
 
-async function register({ name, phone, password, code, ref }) {
+async function register({ name, phone, password, code, ref, email }) {
   name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (name.length < 2) throw new UserError('Please enter your name.');
   phone = phone10(phone);
@@ -94,6 +94,8 @@ async function register({ name, phone, password, code, ref }) {
   if (existing && existing.pass_hash) throw new UserError('This mobile number already has an account. Please log in.');
   const verified = smsEnabled();
   if (verified) await useOtp(phone, 'signup', code);
+  const mailId = email ? emailOf(email) : '';
+  await emailFree(mailId, existing ? existing.id : 0);
   const hash = await hashSecret(pw);
   let id;
   if (existing) {
@@ -104,6 +106,7 @@ async function register({ name, phone, password, code, ref }) {
     id = (await db.query('INSERT INTO customers (name, phone, pass_hash, verified, online_since, created_at) VALUES (?,?,?,?,?,?)',
       [name, phone, hash, verified ? 1 : 0, nowIST(), nowIST()])).insertId;
   }
+  if (mailId) await db.query('UPDATE customers SET email=? WHERE id=?', [mailId, id]);
   const by = String(ref || '').trim().toUpperCase();
   if (/^[A-Z0-9]{4,12}$/.test(by)) {           // joined with a friend's referral code
     const friend = await db.one('SELECT id FROM customers WHERE ref_code=? AND id<>?', [by, id]);
@@ -162,6 +165,7 @@ async function update(c, { name, address, email, phone, code, password, new_pass
   if (n.length < 2) throw new UserError('Please enter your name.');
   const mail = email === undefined ? c.email || '' : String(email || '').trim().toLowerCase().slice(0, 120);
   if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) throw new UserError('Please check the email address.');
+  await emailFree(mail, c.id);
   await db.query('UPDATE customers SET name=?, address=?, email=? WHERE id=?',
     [n, String(address === undefined ? c.address || '' : address || '').replace(/\s+/g, ' ').trim().slice(0, 250), mail, c.id]);
   if (phone !== undefined && phone !== '' && phone10(phone) !== c.phone) {        // a new mobile number: the password (and an SMS code) confirm it
@@ -178,6 +182,51 @@ async function update(c, { name, address, email, phone, code, password, new_pass
     if (!(await checkSecret(password, row.pass_hash))) throw new UserError('Your current password is wrong.');
     await db.query('UPDATE customers SET pass_hash=? WHERE id=?', [await hashSecret(checkPassword(newPw)), c.id]);
   }
+}
+
+// ---------------------------------------------------------------- log in with a code sent to the email ID
+// For customers who added their email ID (at sign up or in My profile). 3 codes per email per 15 minutes, 10 per connection
+// per hour, 5 wrong tries per code, 10 minutes to use it.
+const mail = require('./mail');
+function emailOf(v) {
+  const e = String(v || '').trim().toLowerCase().slice(0, 120);
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(e)) throw new UserError('Please enter a valid email ID.');
+  return e;
+}
+async function sendEmailCode(raw, ip) {
+  const email = emailOf(raw);
+  if (!mail.enabled()) throw new UserError('Email codes are not set up yet. Please log in with your mobile number.');
+  const recent = await db.one('SELECT COUNT(*) n FROM email_codes WHERE email=? AND created_at > ?', [email, nowIST(Date.now() - 15 * 60000)]);
+  if (Number(recent.n) >= 3) throw new UserError('Too many codes sent. Please wait 15 minutes.', 429);
+  const byIp = await db.one('SELECT COUNT(*) n FROM email_codes WHERE ip=? AND created_at > ?', [String(ip || '').slice(0, 45), nowIST(Date.now() - 3600000)]);
+  if (ip && Number(byIp.n) >= 10) throw new UserError('Too many codes from this connection. Please try later.', 429);
+  const c = await db.one("SELECT id, name FROM customers WHERE email=? AND pass_hash <> '' ORDER BY id LIMIT 1", [email]);
+  if (!c) throw new UserError('No account has this email ID. Log in with your mobile number, then add the email ID in My profile.');
+  const code = String(crypto.randomInt(100000, 1000000));
+  await db.query('INSERT INTO email_codes (email, code_hash, created_at, expires_at, tries, ip) VALUES (?,?,?,?,0,?)',
+    [email, sha(`${email}:${code}`), nowIST(), nowIST(Date.now() + 10 * 60000), String(ip || '').slice(0, 45)]);
+  await mail.send({ to: email, subject: `${code} is your login code - Madhuram Pazhamudhir Solai`,
+    text: `Hello ${c.name || ''},\n\nYour login code for Madhuram Pazhamudhir Solai is: ${code}\n\nIt works for 10 minutes. `
+      + 'If you did not ask for it, you can ignore this email.\n\nMadhuram Pazhamudhir Solai\nhttps://madhurampazhamudhirsolai.com\n' });
+  return { email, sent: true };
+}
+async function emailLogin(raw, code) {
+  const email = emailOf(raw);
+  const o = await db.one('SELECT * FROM email_codes WHERE email=? AND used=0 AND expires_at > ? ORDER BY id DESC LIMIT 1', [email, nowIST()]);
+  if (!o) throw new UserError('The code has expired. Please send a new code.');
+  if (o.tries >= 5) throw new UserError('Too many wrong codes. Please send a new code.', 429);
+  if (sha(`${email}:${String(code || '').replace(/\s/g, '')}`) !== o.code_hash) {
+    await db.query('UPDATE email_codes SET tries=tries+1 WHERE id=?', [o.id]);
+    throw new UserError('The code is not correct.');
+  }
+  await db.query('UPDATE email_codes SET used=1 WHERE id=?', [o.id]);
+  const c = await db.one("SELECT id FROM customers WHERE email=? AND pass_hash <> '' ORDER BY id LIMIT 1", [email]);
+  if (!c) throw new UserError('No account has this email ID.');
+  await db.query('DELETE FROM email_codes WHERE expires_at < ?', [nowIST(Date.now() - 86400000)]);
+  return c.id;
+}
+async function emailFree(email, id) {
+  if (email && await db.one('SELECT id FROM customers WHERE email=? AND id<>?', [email, id || 0])) throw new UserError('This email ID is already used by another account.');
 }
 
 // ---------------------------------------------------------------- saved addresses
@@ -252,5 +301,5 @@ async function staffSetPassword(customerId, password, user) {
   await audit({ user_id: user.id, action: 'customer_password', summary: `Online password set for ${c.name} ${c.phone}` });
 }
 
-module.exports = { addresses, saveAddress, setDefaultAddress, removeAddress, refCode, referrals, smsEnabled, sendOtp, register, login, resetPassword, current, logout, newSession, setCookie, update, staffSetPassword,
+module.exports = { sendEmailCode, emailLogin, emailEnabled: () => mail.enabled(), addresses, saveAddress, setDefaultAddress, removeAddress, refCode, referrals, smsEnabled, sendOtp, register, login, resetPassword, current, logout, newSession, setCookie, update, staffSetPassword,
   phone10, sentForTests, COOKIE };

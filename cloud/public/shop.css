@@ -915,3 +915,13 @@ body[data-page=cats] .site-foot, body[data-page=help] .site-foot, body[data-page
 .site-foot .sf-prices ul { margin: 0 0 6px; padding-left: 1.1em; columns: 2; column-gap: 18px; }
 @media (max-width: 560px) { .site-foot .sf-prices ul { columns: 1; } }
 
+
+/* checkout: the shop's UPI QR when "Pay online by UPI" is chosen; "use my current location" */
+.upi-pre { display: flex; gap: 14px; align-items: center; margin-top: 12px; padding: 12px; border: 1px dashed #cfe3d3; border-radius: 12px; background: #f8fcf8; }
+.upi-pre[hidden] { display: none; }
+.upi-pre .qr { width: 120px; flex: none; border-radius: 10px; border: 1px solid #eee; background: #fff; }
+.upi-pre .upi-id { margin: 0; word-break: break-all; }
+@media (max-width: 420px) { .upi-pre { flex-direction: column; text-align: center; } .upi-pre .qr { width: 190px; } }
+.loc-btn { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; }
+.loc-btn svg { width: 16px; height: 16px; }
+.req { color: #c62828; font-weight: 500; font-size: .85em; }
