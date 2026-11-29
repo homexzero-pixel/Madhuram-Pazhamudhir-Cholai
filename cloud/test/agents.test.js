@@ -87,6 +87,10 @@ test('home page: canonical, one <h1>, JSON-LD about the shop, footer links with 
   assert.equal(site['@type'], 'WebSite');
   assert.equal(site.potentialAction['@type'], 'SearchAction');
   assert.equal(page['@type'], 'WebPage');
+  const offers = page.mainEntity.itemListElement.map((e) => e.item);
+  assert.ok(offers.some((p) => p.name === 'Tomato' && p.offers.price === '40.00' && p.offers.priceCurrency === 'INR'));
+  assert.match(r.text, /<h2>Today's prices<\/h2>[\s\S]*Tomato<\/a>: ₹40 per kg/);
+  assert.match(r.text, /<a href="\/c\/veg">/);
 
   const md = await call('GET', '/', { headers: { Accept: 'text/markdown' } });
   assert.match(md.type, /^text\/markdown/);

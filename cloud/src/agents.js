@@ -411,13 +411,22 @@ async function home(req, res) {
     `<${f.base}/about>; rel="about"`, `<${f.base}/terms>; rel="terms-of-service"`, `<${f.base}/privacy>; rel="privacy-policy"`].join(', '));
   if (wantsMarkdown(req)) return sendMd(res, homeMd(f));
   if (!template) template = fs.readFileSync(path.join(PUB, 'shop.html'), 'utf8');
+  // today's prices of the most bought products, readable without JavaScript (Product + Offer) and linked price pages
+  const top = (await cached('agents:top', () => shop.catalogue({ sort: 'popular', limit: 30 }), 300000)).filter((i) => i.in_stock);
   const graph = [storeNode(f, true), website(f), { '@type': 'WebPage', '@id': `${f.base}/#webpage`, url: `${f.base}/`, name: `${f.name} | Order online`,
-    description: f.description, isPartOf: { '@id': `${f.base}/#website` }, about: { '@id': `${f.base}/#store` }, primaryImageOfPage: `${f.base}${LOGO}`, inLanguage: 'en-IN' }];
+    description: f.description, isPartOf: { '@id': `${f.base}/#website` }, about: { '@id': `${f.base}/#store` }, primaryImageOfPage: `${f.base}${LOGO}`, inLanguage: 'en-IN',
+    mainEntity: { '@type': 'ItemList', name: "Today's prices", numberOfItems: top.length, itemListElement: top.map((i, n) => ({ '@type': 'ListItem', position: n + 1,
+      item: { '@type': 'Product', name: i.name, url: `${f.base}/#p=${i.id}`, ...(i.image ? { image: `${f.base}${i.image}` } : {}),
+        offers: { '@type': 'Offer', price: Number(i.price).toFixed(2), priceCurrency: 'INR', availability: 'https://schema.org/InStock',
+          ...(i.unit === 'kg' ? { priceSpecification: { '@type': 'UnitPriceSpecification', price: Number(i.price).toFixed(2), priceCurrency: 'INR', unitCode: 'KGM' } } : {}),
+          seller: { '@id': `${f.base}/#store` } } } })) } }];
+  const prices = `<section class="sf-prices"><h2>Today's prices</h2><ul>${top.slice(0, 12).map((i) => `<li><a href="/#p=${i.id}">${esc(i.name)}</a>: ${esc(priceText(i))}</li>`).join('')}</ul>
+<p>All prices by section: ${f.secs.map((x) => `<a href="/c/${x.key}">${esc(x.name)}</a>`).join(' · ')}</p></section>`;
   const head = `<link rel="canonical" href="${esc(f.base)}/">
 <link rel="alternate" type="text/markdown" href="${esc(f.base)}/index.md">
 <script type="application/ld+json">${ldJson(graph)}</script>`;
   res.setHeader('Cache-Control', 'no-cache');
-  return res.type('html').send(template.replace('<!--agent-head-->', head).replace('<!--agent-foot-->', footHtml(f).replace(/^<nav[\s\S]*?<\/nav>\n/, '')));
+  return res.type('html').send(template.replace('<!--agent-head-->', head).replace('<!--agent-foot-->', prices + footHtml(f).replace(/^<nav[\s\S]*?<\/nav>\n/, '')));
 }
 
 // ---------------------------------------------------------------- robots.txt, sitemap.xml, llms.txt

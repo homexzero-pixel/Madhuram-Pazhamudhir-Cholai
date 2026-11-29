@@ -910,4 +910,8 @@ body[data-page=home] .site-foot, body[data-page=cats] .site-foot, body[data-page
 .site-foot .sf-c { margin: 0; }
 .site-foot .sf-copy { margin: 10px 0 0; font-size: .76rem; opacity: .9; }
 @media (min-width: 1000px) { .site-foot { padding-bottom: 28px; } }
+.site-foot .sf-prices { max-width: 760px; margin: 0 auto 14px; text-align: left; }
+.site-foot .sf-prices h2 { font-size: .95rem; margin: 0 0 6px; color: var(--ink); }
+.site-foot .sf-prices ul { margin: 0 0 6px; padding-left: 1.1em; columns: 2; column-gap: 18px; }
+@media (max-width: 560px) { .site-foot .sf-prices ul { columns: 1; } }
 
