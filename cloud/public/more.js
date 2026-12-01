@@ -78,7 +78,7 @@ const statusPill = (o) => `<span class="pill ${{ new: 'bad', cancelled: 'off', d
 // the one next step for an order, as a button on the list
 function nextStep(o) {
   if (o.status === 'new') return ['accept', 'Accept'];
-  if (!o.sale_id && ['accepted', 'ready', 'out'].includes(o.status)) return can('bill') ? ['bill', 'Bill & pack'] : null;
+  if (!o.sale_id && ['accepted', 'ready', 'out'].includes(o.status)) return can('bill') && !isPhone() ? ['bill', 'Bill & pack'] : null;   // billing is on the counter PCs
   if (o.mode === 'delivery' && o.delivery_provider === 'quick') {        // Shiprocket Quick: ready for the rider, then call the rider
     if (o.status === 'packing') return ['ready', 'Ready for pickup'];
     if (o.status === 'ready') return ['courier_accepted', 'rider_assigned', 'arrived'].includes(o.delivery_state) ? null : can('dispatch') ? ['quick', 'Dispatch with Shiprocket Quick'] : null;
@@ -273,7 +273,7 @@ async function orderDialog(id) {
       ${n ? `<button class="primary" data-step="${n[0]}">${esc(n[1])}</button>` : ''}
       ${o.status === 'packing' && o.mode === 'pickup' ? '<button data-step="complete">Process completed</button>' : ''}
       ${o.status === 'out' && o.delivery_provider !== 'quick' ? '<button data-step="dispatch">Change delivery person</button>' : ''}
-      ${o.status === 'accepted' && !o.sale_id && can('bill') && (!n || n[0] !== 'bill') ? '<button data-step="bill">Bill & pack</button>' : ''}
+      ${o.status === 'accepted' && !o.sale_id && can('bill') && !isPhone() && (!n || n[0] !== 'bill') ? '<button data-step="bill">Bill & pack</button>' : ''}
       <a class="btn" target="_blank" rel="noopener" href="${esc(waLink(whatsapp.phone, whatsapp.text))}">WhatsApp the customer</a>
       <button id="opack">Print packing list</button>
       ${open ? '<button class="danger" data-step="cancel">Cancel order</button>' : ''}

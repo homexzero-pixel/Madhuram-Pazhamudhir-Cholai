@@ -287,6 +287,7 @@ function weightDialog(it, lineIndex = null, pick = null) {
     <div class="row" style="margin-top:8px">${(it.unit === 'kg' ? ['0.25', '0.5', '1', '1.5', '2'] : ['1', '2', '3', '5', '10']).map((v) => `<button type="button" data-v="${v}">${v}</button>`).join('')}</div>
     <p id="amt" class="muted"></p>
     <div class="actions"><button type="button" data-close>Cancel</button><button class="primary">OK</button></div></form>`);
+  d.classList.add('weightdlg');
   const input = $('[name=q]', d);
   const show = () => { const q = Money.milli(input.value); $('#amt', d).textContent = q ? `Amount: ${inr(Money.line(price, q))}` : ''; };
   input.addEventListener('input', show); show();
@@ -868,6 +869,41 @@ App.views.bill = async (main) => {
   renderBill();
   await refreshShift();
   document.addEventListener('keydown', keys);
+  // A barcode scanner types the whole code in a few milliseconds and ends with Enter. It is caught wherever the cursor is
+  // (a quantity box, a button, nothing at all), so there is no need to click the scan box first: the code goes on the bill.
+  // Anything the scanner typed into another box is taken out again. In the quantity / weight window the scan also
+  // confirms the quantity typed there (OK), then adds the scanned product. The price chooser keeps its own scans.
+  const wedge = { buf: '', last: 0, gaps: [], el: null, before: null };
+  const scanAnywhere = (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.key === 'Shift') return;
+    const now = performance.now();
+    if (e.key.length === 1) {
+      if (now - wedge.last > 80) {               // a new burst of keys
+        wedge.buf = ''; wedge.gaps = []; wedge.el = e.target;
+        wedge.before = e.target && typeof e.target.value === 'string' ? e.target.value : null;
+      } else wedge.gaps.push(now - wedge.last);
+      wedge.buf += e.key; wedge.last = now;
+      return;
+    }
+    if (e.key !== 'Enter') { wedge.buf = ''; return; }
+    const code = wedge.buf.trim();
+    const fast = code.length >= 6 && now - wedge.last < 100 && wedge.gaps.length >= 4 && Math.max(...wedge.gaps) < 60;
+    wedge.buf = '';
+    if (!fast) return;
+    const dlg = $('dialog[open]');
+    if (!dlg && e.target === scan) return;      // typed into the scan box: it handles it
+    if (dlg && dlg.classList.contains('pickprice')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (wedge.el && wedge.before !== null && wedge.el !== scan) wedge.el.value = wedge.before;
+    const go = () => { if (!scan.isConnected) return; scan.value = code; showResults([]); onScan({ target: scan }); scan.focus(); };
+    if (dlg) {
+      const form = $('form', dlg);
+      if (dlg.classList.contains('weightdlg') && form && form.checkValidity()) form.requestSubmit();
+      else toast(`Scanned ${code}: it goes on the bill when this window is closed.`);
+      afterDialogs(go);
+    } else go();
+  };
+  document.addEventListener('keydown', scanAnywhere, true);
   // the scan box is always ready: clicking anywhere that is not a field puts the cursor back in it
   const keepFocus = (e) => {
     if ($('dialog[open]') || e.target.closest('input, select, textarea, a')) return;
@@ -882,7 +918,7 @@ App.views.bill = async (main) => {
   const refresh = setInterval(() => loadCatalogue().then(renderTiles).catch(() => {}), 60000);
   const stockTimer = setInterval(() => { if (document.visibilityState === 'visible') refreshStock().then(() => { if (!$('dialog[open]')) renderTiles(); }).catch(() => {}); }, 60000);
   App.leave = () => {
-    document.removeEventListener('keydown', keys); document.removeEventListener('click', keepFocus); document.removeEventListener('close', refocus, true);
+    document.removeEventListener('keydown', keys); document.removeEventListener('keydown', scanAnywhere, true); document.removeEventListener('click', keepFocus); document.removeEventListener('close', refocus, true);
     clearInterval(refresh); clearInterval(stockTimer);
   };
   scan.focus();

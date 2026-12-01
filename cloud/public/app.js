@@ -408,9 +408,25 @@ const MENU = [
   ['dashboard', 'Dashboard', 'reports', 'chart', 'Reports'], ['reports', 'Reports', 'reports', 'pie', 'Reports'], ['owner', 'Daily tools', 'daily', 'tools', 'Reports'],
   ['settings', 'Settings & backup', 'settings', 'settings', 'Admin'], ['install', 'Install on this PC', null, 'download', 'Admin'],
 ];
+// On a phone the billing screen is left out (billing is done on the counter PCs). The owner's phone opens on the Dashboard,
+// with Reports (profit and loss) second; staff phones open on Online orders. PCs keep the full menu.
+const PHONE = window.matchMedia('(max-width: 760px)');
+const isPhone = () => PHONE.matches;
+function menuList() {
+  let list = MENU.filter((m) => !m[2] || can(m[2]));
+  if (!isPhone()) return list;
+  list = list.filter((m) => m[0] !== 'bill');
+  if (can('reports')) {
+    const top = ['dashboard', 'reports'].map((k) => list.find((m) => m[0] === k)).filter(Boolean).map((m) => [...m.slice(0, 4), 'Owner']);
+    list = [...top, ...list.filter((m) => !['dashboard', 'reports'].includes(m[0]))];
+  }
+  return list;
+}
+const homeRoute = () => (isPhone() ? (can('reports') ? 'dashboard' : can('orders') ? 'orders' : 'products') : can('bill') ? 'bill' : can('reports') ? 'dashboard' : 'products');
+PHONE.addEventListener('change', () => { if (App.me && $('#main')) { frame(); route(); } });
 function navHtml() {
   let group = '';
-  return MENU.filter((m) => !m[2] || can(m[2])).map((m) => {
+  return menuList().map((m) => {
     const head = m[4] !== group ? `<div class="nav-h">${esc(m[4])}</div>` : '';
     group = m[4];
     return `${head}<a href="#/${m[0]}" data-r="${m[0]}">${ico(m[3])}<span class="lbl">${esc(m[1])}</span><span class="badge"></span></a>`;
@@ -461,10 +477,10 @@ const SKELETON = `<div class="skel" aria-busy="true" aria-label="Loading"><div c
 async function route() {
   if (!App.me) return;
   if (!$('#main')) frame();
-  const name = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'bill');
-  const m = MENU.find((x) => x[0] === name);
-  const allowed = m && (!m[2] || can(m[2]));
-  const target = allowed ? name : (can('bill') ? 'bill' : can('reports') ? 'dashboard' : 'products');
+  const name = (location.hash.replace(/^#\/?/, '').split('?')[0] || homeRoute());
+  const m = menuList().find((x) => x[0] === name);
+  const allowed = !!m;
+  const target = allowed ? name : homeRoute();
   if (!allowed && name !== target) { location.hash = `#/${target}`; return; }
   $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.r === target));
   $('#side').classList.remove('open');
@@ -558,7 +574,7 @@ function showLogin(st) {
       await loadMe();
       counterFromUrl();
       frame();
-      if (!location.hash) location.hash = can('bill') ? '#/bill' : '#/dashboard';
+      if (!location.hash) location.hash = `#/${homeRoute()}`;
       route();
     } catch (err) {
       const box = $('.error', e.target); box.hidden = false; box.textContent = err.message;
