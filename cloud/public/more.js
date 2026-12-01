@@ -656,6 +656,17 @@ App.views.owner = async (main) => {
   if (tab === 'prices') await todaysPrices(body);
   if (tab === 'board') {
     // Price board: every product as a big card; tick the ones to print; they print one after another on the bill printer.
+    // The price is today's price as saved on Today's prices (today's offer when there is one), for the weight chosen there
+    // (₹30 / 250 g), read fresh from the shop every time this tab opens and again when printing.
+    const fmt = (v) => (v % 1 ? v.toFixed(2) : v.toFixed(0));
+    const priceOf = (i) => {
+      const per = i.unit === 'kg' ? (Number(i.show_per_g) || 1000) : 1;
+      const k = per === 1 ? 1 : per / 1000;
+      const now = Number(i.offer !== null && i.offer !== undefined && Number(i.offer) > 0 ? i.offer : i.price);
+      const was = Number(i.offer) > 0 ? Number(i.price) : null;
+      return { now: fmt(Math.round(now * k * 100) / 100), was: was ? fmt(Math.round(was * k * 100) / 100) : null,
+        unit: i.unit !== 'kg' ? '' : per === 1000 ? '/kg' : `/${per} g` };
+    };
     const cat = decodeURIComponent(hashParam('cat') || '');
     const q = decodeURIComponent(hashParam('q') || '');
     const { items, cats } = await api(`/owner/prices?cat=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}`);
@@ -667,7 +678,7 @@ App.views.owner = async (main) => {
       <button class="primary big" id="bprint">${ico('printer')} Print selected (<span id="bn">0</span>)</button></div>
       <div class="boards">${items.filter((i) => i.price).map((i) => `<button class="board ${picked.has(i.id) ? 'on' : ''}" data-id="${i.id}">
         <span class="bn">${esc(i.name)}</span><span class="bt ta">${esc(i.name_ta)}</span>
-        <span class="bp">₹${esc(Number(i.price) % 1 ? Number(i.price).toFixed(2) : Number(i.price).toFixed(0))}<small>${i.unit === 'kg' ? '/kg' : ''}</small></span></button>`).join('') || '<p class="muted">Nothing found.</p>'}</div>`;
+        <span class="bp">₹${esc(priceOf(i).now)}<small>${esc(priceOf(i).unit)}</small>${priceOf(i).was ? `<small class="muted"> (was ₹${esc(priceOf(i).was)})</small>` : ''}</span></button>`).join('') || '<p class="muted">Nothing found.</p>'}</div>`;
     const count = () => { $('#bn').textContent = picked.size; sessionStorage.setItem('mpc_board', JSON.stringify([...picked])); };
     $$('.board', body).forEach((b) => b.addEventListener('click', () => {
       const id = Number(b.dataset.id);
@@ -680,14 +691,18 @@ App.views.owner = async (main) => {
     $('#bfind').addEventListener('keydown', (e) => { if (e.key === 'Enter') location.hash = `#/owner?tab=board&q=${encodeURIComponent(e.target.value.trim())}`; });
     $('#bprint').addEventListener('click', async () => {
       if (!picked.size) { toast('Tap the products to print first.', true); return; }
-      const all = new Map(items.map((i) => [i.id, i]));
-      const missing = [...picked].filter((id) => !all.has(id));
-      for (const id of missing) { try { const r = await api(`/products/${id}`); all.set(id, r.item); } catch (_) { /* gone */ } }
+      // the latest prices at the moment of printing (also for products ticked in another category)
+      const all = new Map();
+      try { for (const i of (await api(`/owner/prices?cat=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}`)).items) all.set(i.id, i); } catch (_) { for (const i of items) all.set(i.id, i); }
+      for (const id of [...picked].filter((x) => !all.has(x))) {
+        try { const r = await api(`/owner/prices?q=${encodeURIComponent((await api(`/products/${id}`)).item.name)}`); const f = r.items.find((x) => x.id === id); if (f) all.set(id, f); } catch (_) { /* removed */ }
+      }
       const date = new Date().toLocaleDateString('en-IN');
       $('#print-area').innerHTML = [...picked].map((id) => all.get(id)).filter(Boolean).map((i) => `<div class="pricelabel">
         <div class="pl-shop">${esc(App.settings.name)}</div><div class="pl-name">${esc(i.name)}</div><div class="pl-ta ta">${esc(i.name_ta)}</div>
-        <div class="pl-price">₹${esc(Number(i.price) % 1 ? Number(i.price).toFixed(2) : Number(i.price).toFixed(0))}${i.unit === 'kg' ? '<span>/kg</span>' : ''}</div>
-        ${i.mrp && Number(i.mrp) > Number(i.price) ? `<div class="pl-mrp">MRP ₹${esc(Number(i.mrp).toFixed(0))} · Save ₹${esc((Number(i.mrp) - Number(i.price)).toFixed(0))}</div>` : ''}
+        <div class="pl-price">₹${esc(priceOf(i).now)}${priceOf(i).unit ? `<span>${esc(priceOf(i).unit)}</span>` : ''}</div>
+        ${priceOf(i).was ? `<div class="pl-mrp">Today's offer · was ₹${esc(priceOf(i).was)}</div>`
+    : i.mrp && Number(i.mrp) > Number(i.price) ? `<div class="pl-mrp">MRP ₹${esc(Number(i.mrp).toFixed(0))} · Save ₹${esc((Number(i.mrp) - Number(i.price)).toFixed(0))}</div>` : ''}
         <div class="pl-date">${esc(date)}</div></div>`).join('');
       setTimeout(() => window.print(), 50);
     });
@@ -737,7 +752,7 @@ async function todaysPrices(body) {
     const price = p.price !== undefined ? p.price : show(Money.paise(i.price), per, mode);
     const offer = p.offer !== undefined ? p.offer : show(i.offer === null ? null : Money.paise(i.offer), per, mode);
     const su = mode === 'pcs' ? 'pcs' : (p.su || i.stock_in) === 'g' ? 'g' : 'kg';
-    return `<tr data-id="${i.id}" class="${saved.has(i.id) ? 'saved' : ''}"><td><b>${esc(i.name)}</b><div class="small ta muted">${esc(i.name_ta)}</div>
+    return `<tr data-id="${i.id}" class="${saved.has(i.id) ? 'saved' : ''}"><td><b>${esc(i.name)}</b>${can('products') ? ` <button type="button" class="icon-btn danger tp-del" data-del="${i.id}" title="Delete: remove from sale" aria-label="Delete ${esc(i.name)}">${ico('trash')}</button>` : ''}<div class="small ta muted">${esc(i.name_ta)}</div>
         <div class="small">${i.online ? '<span class="ok">In the online shop</span>' : `<span class="muted">Not online yet (needs ${i.always ? 'a price' : 'price and stock'})</span>`}</div>
         <div class="small tp-mode">${modeNote(i, mode)}</div></td>
       <td><div class="tp-in"><input class="tpi ${p.price !== undefined ? 'changed' : ''}" data-k="price" inputmode="decimal" value="${esc(price)}">
@@ -747,6 +762,15 @@ async function todaysPrices(body) {
         <select data-k="su" aria-label="Stock in">${[['kg', 'kg'], ['g', 'g'], ['pcs', 'pcs']].map(([v, l]) => `<option value="${v}" ${v === su ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="small muted">now ${i.unit === 'kg' && su === 'g' ? `${esc(Money.qty(Math.round(Money.milli(i.on_hand) * 1000)))} g` : `${esc(i.on_hand)} ${i.unit === 'kg' ? 'kg' : 'pcs'}`}</div></td></tr>`;
   }).join('') || '<tr><td colspan="4" class="muted">Nothing found.</td></tr>'}</table>`;
+    $$('[data-del]', body).forEach((b) => b.addEventListener('click', () => {
+      const it = items.find((x) => x.id === Number(b.dataset.del));
+      if (!confirm(`Delete ${it.name}?\n\nIt is taken off sale: the counters, the online shop and these lists. Old bills keep it.\nTo sell it again: Products & stock, choose "Not selling / removed", open it, tick "Selling".`)) return;
+      submitting(b, async () => {
+        await api(`/owner/prices/${it.id}/remove`, { method: 'POST', body: {} });
+        pending.delete(it.id); count(); cache.clear(); await load();
+        toast(`${it.name} deleted (taken off sale).`);
+      });
+    }));
     const inputs = $$('.tpi', body);
     inputs.forEach((inp, n) => inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); (inputs[n + 1] || $('#psave')).focus(); } }));
     $$('tr[data-id]', body).forEach((tr) => {
@@ -1011,14 +1035,19 @@ async function labelsTab(body) {
     $$('[data-n]').forEach((inp) => inp.addEventListener('change', () => { queue[Number(inp.dataset.n)].n = Math.max(1, Math.min(200, Number(inp.value) || 1)); save(); }));
     $$('[data-x]').forEach((b) => b.addEventListener('click', () => { queue.splice(Number(b.dataset.x), 1); save(); draw(); }));
     $('#lclear').addEventListener('click', () => { queue.length = 0; save(); draw(); });
-    $('#lprint').addEventListener('click', () => {
+    $('#lprint').addEventListener('click', () => submitting($('#lprint'), async () => {
       if (!queue.length) { toast('Add products first.', true); return; }
+      for (const q of queue) {            // a price changed since the product was added to the list: the label prints the new one
+        try { const { item } = await api(`/products/${q.id}`); Object.assign(q, { name: item.name, price: item.price, mrp: item.mrp, unit: item.unit }); } catch (_) { /* as listed */ }
+      }
+      save();
       const html = queue.flatMap((q) => Array.from({ length: q.n }, () => `<div class="blabel"><div class="bl-n">${esc(q.name)}</div>
         <div class="bl-p"><span>${q.mrp && Number(q.mrp) > Number(q.price) ? `MRP ₹${esc(Number(q.mrp).toFixed(2))}` : esc(App.settings.name).slice(0, 22)}</span>
         <b>₹${esc(Number(q.price || 0).toFixed(2))}${q.unit === 'kg' ? '/kg' : ''}</b></div>${barcodeSvg(q.code)}<div class="bl-c">${esc(q.code)}</div></div>`)).join('');
       $('#print-area').innerHTML = `<div class="label-sheet">${html}</div>`;
       setTimeout(() => window.print(), 80);
-    });
+      draw();
+    }));
   };
   draw();
 }

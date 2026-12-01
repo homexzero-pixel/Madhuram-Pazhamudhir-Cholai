@@ -97,6 +97,7 @@ r.get('/reports/:name', need('reports'), wrap(async (req, res) => {
 // ------------------------------------------------------------------ owner tools
 r.get('/owner/prices', need('daily'), wrap(async (req, res) => ok(res, await owner.priceList(req.query))));
 r.post('/owner/prices', need('products'), wrap(async (req, res) => ok(res, await owner.savePrices(req.body.changes, req.user))));
+r.post('/owner/prices/:id/remove', need('products'), wrap(async (req, res) => ok(res, await owner.removeProduct(req.params.id, req.user))));
 r.get('/owner/buylist', need('daily'), wrap(async (req, res) => {
   const out = await owner.buyList(req.query);
   for (const g of out.groups) g.message = await owner.orderMessage(g);

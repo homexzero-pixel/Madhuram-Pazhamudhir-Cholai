@@ -825,7 +825,7 @@ App.views.products = async (main) => {
     <div class="row" style="margin-bottom:10px">
       <input id="pq" placeholder="Scan barcode or search name / code" style="max-width:380px" autofocus>
       <select id="ps" style="max-width:200px"><option value="all">All products</option><option value="active">Selling now</option>
-        <option value="inactive">Not selling (no price)</option><option value="low">Low stock</option><option value="nophoto">No photo (best sellers first)</option></select>
+        <option value="inactive">Not selling / removed</option><option value="low">Low stock</option><option value="nophoto">No photo (best sellers first)</option></select>
       ${can('products') ? '<button class="primary" id="padd">+ Add product</button><button id="pimp">Import CSV</button>' : ''}
       ${can('receive') ? `<button id="pcount">${ico('scan')} Stock count (scan)</button>` : ''}
       ${can('photos') ? `<button id="pbulk">${ico('image')} Bulk photos</button><button id="pmode">${ico('camera')} Photo mode</button>` : ''}

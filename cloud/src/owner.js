@@ -18,7 +18,7 @@ const inr = (p) => {
 const FRESH = ['veg', 'fruits', 'exotics'];
 async function priceList({ cat = '', q = '' } = {}) {
   const sections = require('./sections');
-  const where = ["i.sku <> 'DELIVERY'"];
+  const where = ["i.sku <> 'DELIVERY'", 'i.active=1'];       // removed products are not listed
   const args = [];
   if (cat) { where.push('c.name=?'); args.push(cat); } else if (!q) {
     const fresh = new Set();
@@ -90,6 +90,20 @@ async function savePrices(changes, user) {
   // shelf counts after the prices are saved (each one is its own stock entry with its reason)
   for (const c of counts) await require('./catalog').setCount(c, user);
   return { changed: n, stock: counts.length };
+}
+
+// Remove a product from sale (Today's prices → Delete). Its old bills keep it, so it is switched off, not erased:
+// it leaves the counters, the online shop and these lists. Products & stock → Removed products brings it back.
+async function removeProduct(id, user) {
+  const it = await db.one('SELECT id, name, active FROM items WHERE id=?', [Number(id)]);
+  if (!it) throw new UserError('Product not found.', 404);
+  if (await db.one("SELECT o.id FROM online_order_lines l JOIN online_orders o ON o.id=l.order_id WHERE l.item_id=? AND o.status IN ('new','accepted','packing','ready','out') LIMIT 1", [it.id])) {
+    throw new UserError(`${it.name} is in an open online order. Finish or change that order first.`);
+  }
+  await db.query('UPDATE items SET active=0, updated_at=? WHERE id=?', [nowIST(), it.id]);
+  await audit({ user_id: user.id, action: 'product', summary: `${it.name}: removed from sale (Today's prices)` });
+  await db.bump();
+  return { name: it.name };
 }
 
 // ------------------------------------------------------------------ buy list: what to order, from what really sold
@@ -239,4 +253,4 @@ async function dayText(query = {}) {
 }
 
 void qtyDb;
-module.exports = { priceList, savePrices, buyList, orderMessage, lossWatch, dayText, inr };
+module.exports = { removeProduct, priceList, savePrices, buyList, orderMessage, lossWatch, dayText, inr };
