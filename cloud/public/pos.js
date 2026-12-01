@@ -212,12 +212,43 @@ function search(text) {
   return out.sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name)).slice(0, 40);
 }
 
+// Typed digits (not a scanner): products whose shop code (PLU), product code or barcode starts with them, the exact
+// match first, then those containing them, then names containing them, then related products (same category).
+function searchCode(digits) {
+  const hit = new Map();
+  const add = (it, score) => { if (it && it.active !== false && (!hit.has(it.id) || hit.get(it.id) < score)) hit.set(it.id, score); };
+  for (const it of POS.byId.values()) {
+    const plu = String(it.plu || ''); const sku = String(it.sku || '');
+    if (plu === digits || sku === digits) add(it, 1000);
+    else if (plu.startsWith(digits) || sku.startsWith(digits)) add(it, 600 - plu.length);
+    else if (plu.includes(digits) || sku.includes(digits)) add(it, 300);
+    else if (it.key.includes(digits)) add(it, 200);
+  }
+  for (const [code, bc] of POS.byCode) {
+    if (code === digits) add(POS.byId.get(bc.id), 1000);
+    else if (code.startsWith(digits)) add(POS.byId.get(bc.id), 500);
+    else if (digits.length >= 4 && code.includes(digits)) add(POS.byId.get(bc.id), 250);
+  }
+  const ranked = [...hit.entries()].map(([id, sc]) => [POS.byId.get(id), sc]).filter(([it]) => it)
+    .sort((a, b) => b[1] - a[1] || b[0].sold - a[0].sold || a[0].name.localeCompare(b[0].name)).map(([it]) => it);
+  const top = ranked[0];
+  if (top && top.cat && ranked.length < 40) {          // related: best sellers of the same category
+    const seen = new Set(ranked.map((x) => x.id));
+    const rel = [...POS.byId.values()].filter((x) => x.cat === top.cat && !seen.has(x.id)).sort((a, b) => b.sold - a.sold).slice(0, 40 - ranked.length);
+    ranked.push(...rel);
+  }
+  return ranked.slice(0, 40);
+}
+
 function onScan(e) {
   const input = e.target;
   const text = input.value.trim();
   if (!text) return;
-  if (POS.results.length && !/^\d{6,}$/.test(text)) {      // typed a name: take the highlighted result
-    addItem(POS.results[POS.resSel]);
+  // typed a name, or a short code with suggestions open: an exact code goes on the bill; otherwise the highlighted suggestion
+  if (POS.results.length && !/^\d{6,}$/.test(text)) {
+    let exact = null;
+    if (/^\d+$/.test(text) && POS.resSel === 0) { try { exact = resolve(text).it; } catch (_) { exact = null; } }
+    addItem(exact || POS.results[POS.resSel]);
     input.value = ''; showResults([]);
     return;
   }
@@ -789,6 +820,16 @@ async function refreshShift() {
 const exactCash = () => { const t = Money.rs(totals().total); complete([{ method: 'cash', amount: t, tendered: t }]); };
 function keys(e) {
   if ($('dialog[open]')) return;
+  // the cursor had moved to the menu (Tab, or after a click): Enter there would open another page, e.g. Online orders
+  if (e.target.closest && e.target.closest('.side, .topbar') && !e.target.matches('input, select, textarea')) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const sc = $('#scan'); if (sc) sc.focus(); return; }
+  }
+  // a letter or digit typed while the cursor is not in a box goes into the scan box
+  if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)
+    && e.key !== '+' && e.key !== '-' && e.key !== ' ') {
+    const sc = $('#scan'); if (sc && document.activeElement !== sc) sc.focus();
+    return;
+  }
   const inScan = e.target.id === 'scan';
   const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !inScan;
   const fk = { F2: () => $('#scan').focus(), F3: () => complete([{ method: 'upi', amount: Money.rs(totals().total) }]), F4: changeQty,
@@ -848,10 +889,20 @@ App.views.bill = async (main) => {
     </div></div>`;
   const scan = $('#scan');
   scan.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onScan(e); } });
+  // suggestions while typing: names at once; digits a moment after the last key, so a barcode scanner (which types the
+  // whole code and Enter in a few milliseconds) never shows the list
+  let codeTimer = null;
   scan.addEventListener('input', () => {
+    clearTimeout(codeTimer);
     const v = scan.value.trim();
-    if (v.length >= 2 && !/^\d+$/.test(v)) showResults(search(v.replace(/^\d+(\.\d+)?\s*[*xX]\s*/, ''))); else showResults([]);
+    const bare = v.replace(/^\d+(\.\d+)?\s*[*xX]\s*/, '');
+    if (/^\d+$/.test(bare)) {
+      showResults([]);
+      if (bare.length >= 2 && bare.length <= 13) codeTimer = setTimeout(() => { if (scan.value.trim() === v) showResults(searchCode(bare)); }, 250);
+    } else if (v.length >= 2) showResults(search(bare)); else showResults([]);
   });
+  // a scanner set to end with Tab: Tab in the scan box works like Enter and the cursor stays in the box
+  scan.addEventListener('keydown', (e) => { if (e.key === 'Tab' && scan.value.trim()) { e.preventDefault(); onScan(e); } });
   $('#pc').addEventListener('click', () => pickCounter(route));
   $('#cbtn').addEventListener('click', () => customerDialog());
   $('#pcash').addEventListener('click', exactCash);
