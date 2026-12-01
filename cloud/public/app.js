@@ -410,8 +410,12 @@ const MENU = [
 ];
 // On a phone the billing screen is left out (billing is done on the counter PCs). The owner's phone opens on the Dashboard,
 // with Reports (profit and loss) second; staff phones open on Online orders. PCs keep the full menu.
-const PHONE = window.matchMedia('(max-width: 760px)');
-const isPhone = () => PHONE.matches;
+// Only a real phone screen with a touch screen: never while a bill is printing (the paper is narrow) and never on a PC.
+const PHONE = window.matchMedia('screen and (max-width: 760px) and (pointer: coarse)');
+let printing = false;
+window.addEventListener('beforeprint', () => { printing = true; });
+window.addEventListener('afterprint', () => { setTimeout(() => { printing = false; }, 1500); });
+const isPhone = () => PHONE.matches && !printing;
 function menuList() {
   let list = MENU.filter((m) => !m[2] || can(m[2]));
   if (!isPhone()) return list;
@@ -423,7 +427,11 @@ function menuList() {
   return list;
 }
 const homeRoute = () => (isPhone() ? (can('reports') ? 'dashboard' : can('orders') ? 'orders' : 'products') : can('bill') ? 'bill' : can('reports') ? 'dashboard' : 'products');
-PHONE.addEventListener('change', () => { if (App.me && $('#main')) { frame(); route(); } });
+PHONE.addEventListener('change', () => {
+  if (printing || !App.me || !$('#main')) return;
+  if (location.hash.startsWith('#/bill') && !isPhone()) return;      // billing is never left because of a screen change
+  frame(); route();
+});
 function navHtml() {
   let group = '';
   return menuList().map((m) => {
