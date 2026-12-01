@@ -132,6 +132,9 @@ const COLUMNS = [
   ['online_orders', 'cod_deduction_paise', 'INT NOT NULL DEFAULT 0'],
   ['online_orders', 'cod_remit_date', 'DATE NULL'],
   ['online_orders', 'cod_remit_ref', "VARCHAR(60) NOT NULL DEFAULT ''"],
+  // Today's prices remembers how each product is shown there: price per 1000 / 500 / 250 / 100 g, stock in kg or g
+  ['items', 'show_per_g', 'INT NULL'],
+  ['items', 'stock_in', 'VARCHAR(3) NULL'],
 ];
 
 // The tables and columns. Checked only when they changed since the last start (a fingerprint is kept in settings), so a

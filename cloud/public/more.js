@@ -723,7 +723,7 @@ async function todaysPrices(body) {
   const perKg = (v, g, mode) => { const x = Money.paise(v); return x === null ? null : mode === 'kg' ? Math.round((x * 1000) / g) : x; };
   const show = (paiseKg, g, mode) => (paiseKg === null || paiseKg === undefined ? '' : Money.rs(mode === 'kg' ? Math.round((paiseKg * g) / 1000) : paiseKg));
   const modeOf = (p, i) => p.mode || (i.unit === 'kg' ? 'kg' : 'pcs');
-  const perOf = (p, mode) => Number(p.per !== undefined ? p.per : mode === 'kg' ? 1000 : 1);
+  const perOf = (p, mode, i = {}) => Number(p.per !== undefined ? p.per : mode === 'kg' ? (Number(i.show_per_g) || 1000) : 1);
   const count = () => { $('#pn').textContent = pending.size ? `(${pending.size})` : ''; };
   const modeNote = (i, mode) => (mode !== (i.unit === 'kg' ? 'kg' : 'pcs')
     ? `<span class="bad">After Save: sold ${mode === 'pcs' ? 'by the piece' : 'by kg'}. Check the price and the stock.</span>` : '');
@@ -733,26 +733,26 @@ async function todaysPrices(body) {
       ${items.map((i) => {
     const p = pending.get(i.id) || {};
     const mode = modeOf(p, i);
-    const per = perOf(p, mode);
+    const per = perOf(p, mode, i);
     const price = p.price !== undefined ? p.price : show(Money.paise(i.price), per, mode);
     const offer = p.offer !== undefined ? p.offer : show(i.offer === null ? null : Money.paise(i.offer), per, mode);
-    const su = mode === 'pcs' ? 'pcs' : p.su === 'g' ? 'g' : 'kg';
+    const su = mode === 'pcs' ? 'pcs' : (p.su || i.stock_in) === 'g' ? 'g' : 'kg';
     return `<tr data-id="${i.id}" class="${saved.has(i.id) ? 'saved' : ''}"><td><b>${esc(i.name)}</b><div class="small ta muted">${esc(i.name_ta)}</div>
         <div class="small">${i.online ? '<span class="ok">In the online shop</span>' : `<span class="muted">Not online yet (needs ${i.always ? 'a price' : 'price and stock'})</span>`}</div>
         <div class="small tp-mode">${modeNote(i, mode)}</div></td>
       <td><div class="tp-in"><input class="tpi ${p.price !== undefined ? 'changed' : ''}" data-k="price" inputmode="decimal" value="${esc(price)}">
         <select data-k="per" aria-label="Price for">${PER.map(([g, l]) => `<option value="${g}" ${g === per ? 'selected' : ''}>${l}</option>`).join('')}</select></div></td>
       <td><input class="tpi ${p.offer !== undefined ? 'changed' : ''}" data-k="offer" inputmode="decimal" value="${esc(offer)}" placeholder="none"></td>
-      <td><div class="tp-in"><input class="tpi ${p.stock !== undefined ? 'changed' : ''}" data-k="stock" inputmode="decimal" value="${esc(p.stock ?? '')}" placeholder="${esc(i.on_hand)}">
+      <td><div class="tp-in"><input class="tpi ${p.stock !== undefined ? 'changed' : ''}" data-k="stock" inputmode="decimal" value="${esc(p.stock ?? '')}" placeholder="${esc(i.unit === 'kg' && su === 'g' ? Money.qty(Math.round(Money.milli(i.on_hand) * 1000)) : i.on_hand)}">
         <select data-k="su" aria-label="Stock in">${[['kg', 'kg'], ['g', 'g'], ['pcs', 'pcs']].map(([v, l]) => `<option value="${v}" ${v === su ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="small muted">now ${esc(i.on_hand)} ${i.unit === 'kg' ? 'kg' : 'pcs'}</div></td></tr>`;
+        <div class="small muted">now ${i.unit === 'kg' && su === 'g' ? `${esc(Money.qty(Math.round(Money.milli(i.on_hand) * 1000)))} g` : `${esc(i.on_hand)} ${i.unit === 'kg' ? 'kg' : 'pcs'}`}</div></td></tr>`;
   }).join('') || '<tr><td colspan="4" class="muted">Nothing found.</td></tr>'}</table>`;
     const inputs = $$('.tpi', body);
     inputs.forEach((inp, n) => inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); (inputs[n + 1] || $('#psave')).focus(); } }));
     $$('tr[data-id]', body).forEach((tr) => {
       const id = Number(tr.dataset.id);
       const it = items.find((x) => x.id === id);
-      const entry = () => { if (!pending.has(id)) pending.set(id, { unit: it.unit === 'kg' ? 'kg' : 'pcs', name: it.name }); saved.delete(id); tr.classList.remove('saved'); return pending.get(id); };
+      const entry = () => { if (!pending.has(id)) pending.set(id, { unit: it.unit === 'kg' ? 'kg' : 'pcs', name: it.name, item: it }); saved.delete(id); tr.classList.remove('saved'); return pending.get(id); };
       $$('.tpi', tr).forEach((inp) => inp.addEventListener('input', () => { entry()[inp.dataset.k] = inp.value; inp.classList.add('changed'); count(); }));
       const per = $('[data-k=per]', tr);
       const su = $('[data-k=su]', tr);
@@ -773,7 +773,7 @@ async function todaysPrices(body) {
       per.addEventListener('change', () => {
         const e = entry();
         const was = modeOf(e, it);
-        const old = perOf(e, was);
+        const old = perOf(e, was, it);
         const g = Number(per.value);
         const mode = g === 1 ? 'pcs' : 'kg';
         if (mode !== was) { e.per = g; setMode(e, mode); count(); return; }
@@ -789,6 +789,7 @@ async function todaysPrices(body) {
         const mode = su.value === 'pcs' ? 'pcs' : 'kg';
         if (mode === 'kg') e.su = su.value;
         if (mode !== modeOf(e, it)) setMode(e, mode);
+        su.classList.add('changed');
         count();
       });
     });
@@ -814,9 +815,11 @@ async function todaysPrices(body) {
     const changes = [];
     for (const [id, p] of pending) {
       const mode = p.mode || p.unit;
-      const g = perOf(p, mode);
+      const g = perOf(p, mode, p.item);
       const ch = { id };
       if (mode !== p.unit) ch.unit = mode;
+      if (mode === 'kg' && p.per !== undefined) ch.show_per = g;               // remembered: shown per 250 g next time too
+      if (mode === 'kg' && p.su) ch.stock_in = p.su === 'g' ? 'g' : 'kg';
       for (const k of ['price', 'offer']) {
         if (p[k] === undefined) continue;
         if (String(p[k]).trim() === '') { if (k === 'offer') ch.offer = ''; continue; }
@@ -828,7 +831,7 @@ async function todaysPrices(body) {
         const q = Money.milli(p.stock);
         if (q === null) throw new Error(`Check the stock of ${p.name}.`);
         if (mode === 'pcs' && q % 1000) throw new Error(`${p.name} is sold by the piece: type the stock as a whole number (1, 2, 3).`);
-        ch.stock = Money.qty(mode === 'kg' && p.su === 'g' ? Math.round(q / 1000) : q);
+        ch.stock = Money.qty(mode === 'kg' && (p.su || p.item.stock_in) === 'g' ? Math.round(q / 1000) : q);   // typed in grams
       }
       changes.push(ch);
     }
