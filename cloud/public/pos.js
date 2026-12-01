@@ -963,7 +963,8 @@ App.views.bill = async (main) => {
   document.addEventListener('click', keepFocus);
   const refocus = (e) => {
     if (e.target.tagName !== 'DIALOG') return;
-    setTimeout(() => { if (!$('dialog[open]') && document.activeElement !== scan && scan.isConnected) scan.focus(); }, 0);
+    // after a window closes the browser can leave the box looking focused while keys go nowhere: focus it afresh
+    setTimeout(() => { if (!$('dialog[open]') && scan.isConnected) { if (document.activeElement === scan) scan.blur(); scan.focus({ preventScroll: true }); } }, 0);
   };
   document.addEventListener('close', refocus, true);
   // The cursor is in the scan box at all times on the billing screen, ready for a typed code, a product name or the
@@ -975,6 +976,7 @@ App.views.bill = async (main) => {
     if (a === scan) return;
     if (a && a.matches('input, textarea, select') && !a.closest('.side, .topbar')) return;
     scan.focus({ preventScroll: true });
+    if (scan.value) scan.select();                 // old text is highlighted: the next scan or typing replaces it
   };
   const guardSoon = () => setTimeout(guard, 0);
   const guardLater = () => setTimeout(guard, 300);
