@@ -966,10 +966,29 @@ App.views.bill = async (main) => {
     setTimeout(() => { if (!$('dialog[open]') && document.activeElement !== scan && scan.isConnected) scan.focus(); }, 0);
   };
   document.addEventListener('close', refocus, true);
+  // The cursor is in the scan box at all times on the billing screen, ready for a typed code, a product name or the
+  // scanner: after a click anywhere, a button, printing a bill, coming back to the window or the tab. Only an open window
+  // (payment, quantity, customer...) or another box the cashier clicked into keeps the cursor.
+  const guard = () => {
+    if (!scan.isConnected || document.hidden || $('dialog[open]')) return;
+    const a = document.activeElement;
+    if (a === scan) return;
+    if (a && a.matches('input, textarea, select') && !a.closest('.side, .topbar')) return;
+    scan.focus({ preventScroll: true });
+  };
+  const guardSoon = () => setTimeout(guard, 0);
+  const guardLater = () => setTimeout(guard, 300);
+  const guardTimer = setInterval(guard, 800);
+  document.addEventListener('focusout', guardSoon);
+  window.addEventListener('focus', guardLater);
+  window.addEventListener('afterprint', guardLater);
+  document.addEventListener('visibilitychange', guardLater);
   const refresh = setInterval(() => loadCatalogue().then(renderTiles).catch(() => {}), 60000);
   const stockTimer = setInterval(() => { if (document.visibilityState === 'visible') refreshStock().then(() => { if (!$('dialog[open]')) renderTiles(); }).catch(() => {}); }, 60000);
   App.leave = () => {
     document.removeEventListener('keydown', keys); document.removeEventListener('keydown', scanAnywhere, true); document.removeEventListener('click', keepFocus); document.removeEventListener('close', refocus, true);
+    clearInterval(guardTimer); document.removeEventListener('focusout', guardSoon); window.removeEventListener('focus', guardLater);
+    window.removeEventListener('afterprint', guardLater); document.removeEventListener('visibilitychange', guardLater);
     clearInterval(refresh); clearInterval(stockTimer);
   };
   scan.focus();
