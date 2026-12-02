@@ -210,7 +210,7 @@ async function nextSku(q) {
 
 function cleanCode(code) {
   code = String(code || '').trim();
-  if (code && !/^[0-9A-Za-z\-]{3,32}$/.test(code)) throw new UserError(`Barcode '${code}' should be 3–32 letters or digits.`);
+  if (code && !/^[0-9A-Za-z\-]{1,32}$/.test(code)) throw new UserError(`Barcode '${code}' should be 1–32 letters or digits.`);
   return code;
 }
 

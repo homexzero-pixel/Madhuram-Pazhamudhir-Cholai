@@ -14,7 +14,7 @@ const fs = require('fs');
 const db = require('../src/db');
 const { createApp } = require('../server');
 
-const MMYY = (() => { const d = new Date(Date.now() + 330 * 60000).toISOString(); return d.slice(5, 7) + d.slice(2, 4); })();
+const MMYY = (() => { const d = new Date(Date.now() + 330 * 60000).toISOString(); return d.slice(8, 10) + d.slice(5, 7) + d.slice(2, 4); })();   // DDMMYY in bill numbers
 let base;
 let server;
 class Browser {
@@ -99,7 +99,7 @@ test('start fresh: test bills, returns, orders, cash and expenses go; stock goes
   // real billing starts again from bill 1 (the shift opens again too)
   assert.equal((await staff.post('/api/shift/open', { counter: 'Counter 1', float: '0' })).data.ok, true);
   const first = await staff.post('/api/checkout', { uuid: uuid(), counter: 'Counter 1', lines: [{ id: rice.id, qty: 1 }], payments: [{ method: 'upi', amount: '75' }] });
-  assert.equal(first.data.bill.bill_no, `MPC/${MMYY}/T1/1`);
+  assert.equal(first.data.bill.bill_no, `MPC/${MMYY}/1/001`);
 
   // "set every product's stock to 0" (test stock-in as well)
   const z = await owner.post('/api/fresh-start', { confirm: 'FRESH', stock: 'zero' });

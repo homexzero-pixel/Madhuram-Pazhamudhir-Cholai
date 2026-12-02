@@ -271,12 +271,12 @@ async function checkout(user, body) {
       }
       const pointsEarned = customerId ? loyalty.pointsFor(total - byPoints, lr) : 0;
 
-      // Bill number as on the shop's printed bills: PREFIX/MMYY/T<counter>/<number>, e.g. MU/1126/T2/107.
-      // One series per counter per month (GST allows several series; the month and counter keep every number unique).
-      const series = `${cfg.invoice_prefix}/${bdate.slice(5, 7)}${bdate.slice(2, 4)}/T${counterNo(cfg, counter)}`;
+      // Bill number: PREFIX/DDMMYY/<counter>/<number>, e.g. MPC/021226/1/001. The number starts again at 001 every day on
+      // every counter; the date and the counter keep every bill number unique (GST allows several series, at most 16 characters).
+      const series = `${cfg.invoice_prefix}/${bdate.slice(8, 10)}${bdate.slice(5, 7)}${bdate.slice(2, 4)}/${counterNo(cfg, counter)}`;
       await q('INSERT INTO sequences (k, last) VALUES (?, LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE last=LAST_INSERT_ID(last+1)', [`bill:${series}`]);
       const seq = (await q.one('SELECT LAST_INSERT_ID() n')).n;
-      const billNo = `${series}/${seq}`;
+      const billNo = `${series}/${String(seq).padStart(3, '0')}`;
       if (billNo.length > 16) throw new UserError('Bill numbers may have at most 16 characters (GST rule). Choose a shorter bill number prefix in Settings.');
 
       // An online order's bill is the GST invoice that goes in the bag; its goods stay reserved and leave the stock

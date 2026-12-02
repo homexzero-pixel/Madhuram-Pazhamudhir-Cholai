@@ -4,7 +4,7 @@
 process.env.NODE_ENV = 'test';
 process.env.MPC_NO_AUTOSTART = '1';
 // this month in India, as it appears in bill numbers (November 2026 → 1126)
-const MMYY = (() => { const d = new Date(Date.now() + 330 * 60000).toISOString(); return d.slice(5, 7) + d.slice(2, 4); })();
+const MMYY = (() => { const d = new Date(Date.now() + 330 * 60000).toISOString(); return d.slice(8, 10) + d.slice(5, 7) + d.slice(2, 4); })();   // DDMMYY in bill numbers
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
@@ -159,7 +159,7 @@ test('shift, checkout with FEFO stock, GST, idempotency and receipt', async () =
   const b = r.data.bill;
   assert.equal(b.total, '285.00');                         // 2 × 75 + 0.75 × 180
   // numbered like the shop's printed bills: PREFIX/MMYY/T<counter>/<number>
-  assert.equal(b.bill_no, `MPC/${MMYY}/T2/1`);
+  assert.equal(b.bill_no, `MPC/${MMYY}/2/001`);
   assert.deepEqual(b.gst_all.map((g) => [g.rate, g.taxable]), [['0.00', '135.00'], ['5.00', '142.86']]);
   assert.equal(b.customer.phone, '9840012345');
   assert.deepEqual(b.gst, [{ rate: '5.00', taxable: '142.86', cgst: '3.57', sgst: '3.57' }]);
@@ -167,7 +167,7 @@ test('shift, checkout with FEFO stock, GST, idempotency and receipt', async () =
 
   // the same bill sent again (network drop) is not saved twice
   r = await cashier.post('/api/checkout', bill);
-  assert.equal(r.data.bill.bill_no, `MPC/${MMYY}/T2/1`);
+  assert.equal(r.data.bill.bill_no, `MPC/${MMYY}/2/001`);
   assert.equal((await db.one('SELECT COUNT(*) n FROM sales')).n, 1);
 
   const lots = await db.query('SELECT qty, expiry FROM lots WHERE item_id=? ORDER BY id', [rice.id]);
@@ -194,7 +194,7 @@ test('shift, checkout with FEFO stock, GST, idempotency and receipt', async () =
     uuid: uuid(), counter: i % 2 ? 'Counter 3' : c, lines: [{ id: rice.id, qty: 1 }], payments: [{ method: 'cash', amount: '75' }] })));
   assert.ok(many.every((x) => x.data.ok), JSON.stringify(many.map((x) => x.data.error)));
   const nos = (await db.query('SELECT bill_no FROM sales')).map((x) => x.bill_no);
-  const series = (t) => nos.filter((n) => n.startsWith(`MPC/${MMYY}/${t}/`)).map((n) => Number(n.split('/').pop())).sort((x, y) => x - y);
+  const series = (t) => nos.filter((n) => n.startsWith(`MPC/${MMYY}/${t.slice(1)}/`)).map((n) => Number(n.split('/').pop())).sort((x, y) => x - y);
   assert.deepEqual(series('T2'), [1, 2, 3, 4, 5]);
   assert.deepEqual(series('T3'), [1, 2, 3]);
   assert.equal(nos.length, 8);
@@ -232,7 +232,7 @@ test('backup download and import from the shop PC', async () => {
   assert.equal(res.status, 200);
   const sql = require('zlib').gunzipSync(Buffer.from(await res.arrayBuffer())).toString();
   assert.match(sql, /INSERT INTO `sales`/);
-  assert.ok(sql.includes(`MPC/${MMYY}/T2/1`));
+  assert.ok(sql.includes(`MPC/${MMYY}/2/001`));
   assert.match(sql, /பொன்னி அரிசி/);
 
   // import is refused once the cloud has bills

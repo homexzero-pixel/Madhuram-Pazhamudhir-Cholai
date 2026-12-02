@@ -1325,9 +1325,8 @@ App.views.settings = async (main) => {
       <div class="grid2"><div><label>Address (one line on the bill for each line here)</label><textarea name="address" rows="2">${esc(s.address)}</textarea></div>
         ${f('phone', 'Phone')}</div>
       <div class="grid3">${f('gstin', 'GSTIN', can('gst') ? '' : 'readonly title="Only the owner can change GST"')}${f('fssai', 'FSSAI licence')}${f('invoice_prefix', 'Bill number prefix', 'maxlength="3" style="text-transform:uppercase"')}</div>
-      <p class="small muted">Bill numbers look like <b>${esc(s.invoice_prefix)}/${esc(today().slice(5, 7) + today().slice(2, 4))}/T2/107</b>: prefix / month and year / counter / bill number.
-        Every counter starts again at 1 each month. If your old billing machine already printed bills with the same prefix this month,
-        keep a different prefix until the 1st of next month, so no two bills share a number.</p>
+      <p class="small muted">Bill numbers look like <b>${esc(s.invoice_prefix)}/${esc(today().slice(8, 10) + today().slice(5, 7) + today().slice(2, 4))}/2/007</b>: prefix / date (day, month, year) / counter / bill number.
+        Every counter starts again at 001 every day; the date keeps every number unique.</p>
       <div class="grid3">${f('bill_footer', 'Bill footer')}<div><label>Bill paper width</label><select name="receipt_width">
         <option value="80">80 mm</option><option value="58" ${s.receipt_width === '58' ? 'selected' : ''}>58 mm</option></select></div>
         <div><label>Copies of each bill</label><select name="print_copies"><option value="1">1 (customer)</option>
