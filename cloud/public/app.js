@@ -443,6 +443,7 @@ function navHtml() {
 
 function frame() {
   const s = App.settings;
+  document.documentElement.style.setProperty('--rcpt-left', `${Math.min(15, Math.max(0, Number(s.receipt_left_mm) || 0))}mm`);
   $('#app').className = '';
   $('#app').innerHTML = `
     <div class="topbar"><button id="menu-btn" aria-label="Menu">${ico('menu')}</button><b class="tb-logo"><img src="/img/logo-full.webp" alt="${esc(s.name)}"></b>
@@ -1331,6 +1332,7 @@ App.views.settings = async (main) => {
         <option value="80">80 mm</option><option value="58" ${s.receipt_width === '58' ? 'selected' : ''}>58 mm</option></select></div>
         <div><label>Copies of each bill</label><select name="print_copies"><option value="1">1 (customer)</option>
         <option value="2" ${s.print_copies === '2' ? 'selected' : ''}>2 (customer + shop copy)</option></select></div></div>
+      <div class="grid3">${f('receipt_left_mm', 'Bill left margin (mm): more if the left edge is cut off', 'inputmode="numeric"')}<div></div><div></div></div>
       <h2>Loyalty points</h2>
       <label class="row" style="font-weight:400"><input type="checkbox" name="loyalty_enabled" style="width:auto" ${s.loyalty_enabled === '1' ? 'checked' : ''}>
         <b>Give loyalty points</b> on store bills and online orders (the customer must be on the bill: F7 at the counter, or their online account)</label>

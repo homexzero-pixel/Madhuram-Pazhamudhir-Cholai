@@ -536,3 +536,32 @@ dialog.pickprice { width: min(460px, 94vw); }
 #updbar { border-color: #f3c4c4; }
 #updbar > .ico { width: 20px; height: 20px; color: var(--danger); flex: none; }
 
+
+/* sticker labels in the shop's colour design (Daily tools → Barcode labels) */
+.slabel { width: 75mm; height: 50mm; box-sizing: border-box; padding: 2mm 3mm 1.5mm; background: #fff; color: #000; font-family: Arial, "Helvetica Neue", sans-serif;
+  display: flex; flex-direction: column; overflow: hidden; page-break-after: always; break-after: page;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.slabel.s100x50 { width: 100mm; }
+.slabel .sl-top { display: flex; align-items: center; gap: 2mm; height: 10mm; flex: none; }
+.slabel .sl-apple { height: 10.5mm; width: auto; }
+.slabel .sl-logo { height: 9mm; width: auto; flex: 1; object-fit: contain; object-position: left center; }
+.slabel .sl-veg { width: 5mm; height: 5mm; border: .5mm solid #0b8a2c; display: grid; place-items: center; flex: none; }
+.slabel .sl-veg i { width: 2.6mm; height: 2.6mm; border-radius: 50%; background: #0b8a2c; }
+.slabel .sl-mid { display: flex; justify-content: space-between; align-items: baseline; gap: 2mm; margin-top: 1.5mm; }
+.slabel .sl-name { font-size: 4.2mm; font-weight: 800; line-height: 1.05; max-height: 9mm; overflow: hidden; }
+.slabel .sl-name small { display: block; font-size: 2.6mm; font-weight: 700; margin-top: .4mm; }
+.slabel .sl-price { font-size: 5mm; font-weight: 800; white-space: nowrap; }
+.slabel .sl-bc { display: flex; gap: 2mm; align-items: center; flex: 1; margin-top: 1mm; min-height: 0; }
+.slabel .sl-code { width: 52%; display: flex; flex-direction: column; }
+.slabel .sl-code svg { width: 100%; height: 9.5mm; display: block; }
+.slabel .sl-num { font-size: 2.6mm; letter-spacing: .25mm; text-align: center; }
+.slabel .sl-dates { flex: 1; font-size: 2.7mm; display: grid; gap: 2mm; }
+.slabel .sl-dates span { display: inline-block; min-width: 13mm; border-bottom: .3mm solid #000; }
+.slabel .sl-foot { border-top: .5mm solid #0b8a2c; padding-top: .8mm; font-size: 2mm; font-weight: 700; text-align: center; line-height: 1.2; flex: none; }
+.slabel .sl-foot i { color: #0b8a2c; font-style: normal; margin: 0 .8mm; }
+.lprev { background: #e9edf2; padding: 14px; border-radius: 10px; display: inline-block; }
+.lprev .slabel, .lprev .blabel { box-shadow: 0 1px 6px #0003; background: #fff; zoom: 1.6; }
+.lbt input { min-width: 0; }
+
+/* the bill printer cut the left edge: Settings → Bill left margin (mm) */
+.receipt { padding-left: var(--rcpt-left, 3mm) !important; box-sizing: border-box; }

@@ -1006,46 +1006,134 @@ function eanBits(code) {
   }
   return null;
 }
+// Code 128 (B) for any other barcode (short shop codes like "7", letters): the counter scanners read it too.
+const C128 = ['212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213', '221312', '231212', '112232', '122132',
+  '122231', '113222', '123122', '123221', '223211', '221132', '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112',
+  '322211', '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313', '231113', '231311', '112133', '112331',
+  '132131', '113123', '113321', '133121', '313121', '211331', '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311',
+  '332111', '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214', '112412', '122114', '122411', '142112',
+  '142211', '241211', '221114', '413111', '241112', '134111', '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211',
+  '212141', '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141', '114131', '311141', '411131', '211412',
+  '211214', '211232'];
+function code128Bits(text) {
+  if (!/^[\x20-\x7e]{1,40}$/.test(text)) return null;
+  const vals = [104, ...[...text].map((ch) => ch.charCodeAt(0) - 32)];
+  const check = vals.reduce((t, v, i) => t + v * (i || 1), 0) % 103;
+  let bits = '';
+  for (const w of [...vals, check].map((v) => C128[v]).concat('2331112')) {
+    [...w].forEach((n, i) => { bits += (i % 2 ? '0' : '1').repeat(Number(n)); });
+  }
+  return bits;
+}
 function barcodeSvg(code) {
-  const bits = eanBits(code);
+  const bits = eanBits(code) || code128Bits(String(code || ''));
   if (!bits) return '';
   const rects = [];
-  for (let i = 0; i < bits.length; i++) if (bits[i] === '1') rects.push(`<rect x="${i + 8}" y="0" width="1" height="50"/>`);
-  return `<svg viewBox="0 0 ${bits.length + 16} 50" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><g fill="#000">${rects.join('')}</g></svg>`;
+  for (let i = 0; i < bits.length; i++) if (bits[i] === '1') rects.push(`<rect x="${i + 10}" y="0" width="1" height="50"/>`);
+  return `<svg viewBox="0 0 ${bits.length + 20} 50" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><g fill="#000">${rects.join('')}</g></svg>`;
+}
+
+// ================================================================== Barcode labels (stickers)
+// Scan or type a product: it comes with its name, price and barcode. Everything on the sticker can be changed before
+// printing: the name, the weight or count in the pack (250 g, 1 kg, 6 pcs), the price for that pack, the packed date,
+// the expiry date, the barcode and the number of copies. Printed in the shop's colour design (75 × 50 mm) or small
+// (50 × 25 mm). A weighed product packed in a fixed weight gets its own pack barcode, so the counter bills that weight.
+const LABEL_SIZES = [['75x50', '75 × 50 mm, colour design'], ['100x50', '100 × 50 mm, colour design'], ['50x25', '50 × 25 mm, small']];
+const dmy = (v) => (v ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : '');
+function labelWeight(q) {                      // "250 g", "1.5 kg", "6 pcs" for the sticker
+  if (q.unit === 'kg') {
+    const g = Number(q.grams) || 0;
+    if (!g) return '';
+    return g >= 1000 && g % 100 === 0 ? `${g / 1000} kg` : `${g} g`;
+  }
+  return Number(q.pieces) > 1 ? `${Number(q.pieces)} pcs` : '';
+}
+function labelPrice(q) {
+  const v = Number(q.price || 0);
+  const per = q.unit === 'kg' && !(Number(q.grams) > 0) ? '/kg' : '';
+  return `₹${v.toFixed(2)}${per}`;
+}
+function labelHtml(q, size) {
+  const s = App.settings;
+  const wt = labelWeight(q);
+  if (size === '50x25') {
+    return `<div class="blabel"><div class="bl-n">${esc(q.name)}${wt ? ` · ${esc(wt)}` : ''}</div>
+      <div class="bl-p"><span>${q.exp ? `EXP ${esc(dmy(q.exp))}` : q.pkd ? `PKD ${esc(dmy(q.pkd))}` : esc(s.name).slice(0, 22)}</span><b>${esc(labelPrice(q))}</b></div>
+      ${barcodeSvg(q.code)}<div class="bl-c">${esc(q.code)}</div></div>`;
+  }
+  const addr = String(s.address || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(-1).join(', ').replace(/,(?=\S)/g, ', ');
+  return `<div class="slabel s${size}">
+    <div class="sl-top"><img class="sl-apple" src="/img/shop-logo.webp" alt=""><img class="sl-logo" src="/img/logo-full.webp" alt="${esc(s.name)}">
+      <span class="sl-veg" title="Vegetarian"><i></i></span></div>
+    <div class="sl-mid"><div class="sl-name">${esc(q.name)}${wt ? `<small>Net wt ${esc(wt)}</small>` : ''}</div><div class="sl-price">${esc(labelPrice(q))}</div></div>
+    <div class="sl-bc"><div class="sl-code">${barcodeSvg(q.code)}<div class="sl-num">${esc(q.code)}</div></div>
+      <div class="sl-dates"><div><b>PKD Date:</b> <span>${esc(dmy(q.pkd)) || '&nbsp;'}</span></div><div><b>Expiry Date:</b> <span>${esc(dmy(q.exp)) || '&nbsp;'}</span></div></div></div>
+    <div class="sl-foot">${esc(addr)}${s.phone ? ` <i>|</i> Ph: ${esc(s.phone)}` : ''}${s.fssai ? ` <i>|</i> FSSAI: ${esc(s.fssai)}` : ''}</div></div>`;
 }
 
 async function labelsTab(body) {
   const queue = JSON.parse(sessionStorage.getItem('mpc_labels') || '[]');
   const save = () => sessionStorage.setItem('mpc_labels', JSON.stringify(queue));
+  let size = localStorage.getItem('mpc_label_size') || '75x50';
   const draw = () => {
     body.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="grid2"><div><label>Product (scan or type, Enter)</label><input id="lfind" placeholder="Barcode or name"></div>
-      <div><label>&nbsp;</label><div class="row"><button class="primary" id="lprint">${ico('printer')} Print labels</button><button id="lclear">Clear list</button></div></div></div>
-      <p class="small muted" style="margin:8px 0 0">50 × 25 mm labels with name, price, MRP and barcode. Products without a barcode get a shop barcode (starts with 29)
-      that scans at the counter. Set the label printer as the default printer, or print on the bill printer.</p></div>
-      <div class="tablewrap"><table><tr><th>Product</th><th>Barcode</th><th class="r">Price</th><th>Copies</th><th></th></tr>
-      ${queue.map((q, i) => `<tr><td>${esc(q.name)}</td><td>${esc(q.code)}</td><td class="r">${inr(q.price || 0)}</td>
-        <td><input data-n="${i}" value="${q.n}" inputmode="numeric" style="width:70px"></td>
-        <td class="r"><button class="icon-btn danger" data-x="${i}">${ico('x')}</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No products added.</td></tr>'}</table></div>`;
+      <div><label>Sticker size</label><div class="row"><select id="lsize" style="max-width:240px">${LABEL_SIZES.map(([v, l]) => `<option value="${v}" ${v === size ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <button class="primary" id="lprint">${ico('printer')} Print labels</button><button id="lclear">Clear list</button></div></div></div>
+      <p class="small muted" style="margin:8px 0 0">Every box can be changed before printing. For a weighed product type the weight in the pack (250 g):
+      the price for that pack is worked out from today's price per kg (you can change it). The sticker printer prints in colour; choose its paper size
+      in the print window. Products without a barcode get a shop barcode that scans at the counter.</p></div>
+      <div class="tablewrap"><table class="lbt"><tr><th>Product name</th><th>Weight / count</th><th class="r">Price ₹</th><th>Packed date</th><th>Expiry date</th><th>Barcode</th><th>Copies</th><th></th></tr>
+      ${queue.map((q, i) => `<tr data-i="${i}"><td><input data-k="name" value="${esc(q.name)}"></td>
+        <td>${q.unit === 'kg' ? `<div class="row" style="flex-wrap:nowrap;gap:4px"><input data-k="grams" inputmode="numeric" value="${esc(q.grams || '')}" placeholder="per kg" style="width:80px"><span class="muted">g</span></div>`
+    : `<div class="row" style="flex-wrap:nowrap;gap:4px"><input data-k="pieces" inputmode="numeric" value="${esc(q.pieces || '1')}" style="width:60px"><span class="muted">pcs</span></div>`}</td>
+        <td><input data-k="price" inputmode="decimal" value="${esc(Number(q.price || 0).toFixed(2))}" style="width:90px;text-align:right"></td>
+        <td><input data-k="pkd" type="date" value="${esc(q.pkd || '')}"></td><td><input data-k="exp" type="date" value="${esc(q.exp || '')}"></td>
+        <td><input data-k="code" value="${esc(q.code || '')}" style="width:150px"></td>
+        <td><input data-k="n" value="${q.n}" inputmode="numeric" style="width:60px"></td>
+        <td class="r"><button class="icon-btn danger" data-x="${i}" aria-label="Remove">${ico('x')}</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">No products added.</td></tr>'}</table></div>
+      ${queue.length ? `<h3>Preview</h3><div class="lprev">${labelHtml(queue[0], size)}</div>` : ''}`;
     pickProduct($('#lfind'), (it) => submitting(null, async () => {
-      let code = it.codes.find((c) => eanBits(c));
-      if (!code) code = (await api(`/products/${it.id}/barcode/internal`, { method: 'POST', body: {} })).code;
-      queue.push({ id: it.id, name: it.name, price: it.price, mrp: it.mrp, unit: it.unit, code, n: 1 });
+      const own = it.codes.filter((c) => !/^28\d{11}$/.test(c));            // not a pack barcode made for an earlier sticker
+      const found = own.find((c) => eanBits(c)) || own[0] || (await api(`/products/${it.id}/barcode/internal`, { method: 'POST', body: {} })).code;
+      queue.push({ id: it.id, name: it.name, base: Number(it.price || 0), price: Number(it.price || 0), mrp: it.mrp, unit: it.unit, grams: '', pieces: 1,
+        pkd: today(), exp: '', code: found, code0: found, n: 1 });
       save(); draw(); $('#lfind').focus();
     }));
-    $$('[data-n]').forEach((inp) => inp.addEventListener('change', () => { queue[Number(inp.dataset.n)].n = Math.max(1, Math.min(200, Number(inp.value) || 1)); save(); }));
+    $$('tr[data-i] input').forEach((inp) => inp.addEventListener('change', () => {
+      const q = queue[Number(inp.closest('tr').dataset.i)];
+      const k = inp.dataset.k;
+      const v = inp.value.trim();
+      if (k === 'n') q.n = Math.max(1, Math.min(500, Number(v) || 1));
+      else if (k === 'price') { q.price = Number(v) || 0; q.priceSet = true; }
+      else if (k === 'grams') { q.grams = v.replace(/[^\d]/g, ''); if (!q.priceSet) q.price = Math.round(q.base * (Number(q.grams) || 1000) / 10) / 100; }
+      else if (k === 'pieces') { q.pieces = Math.max(1, Number(v) || 1); if (!q.priceSet) q.price = Math.round(q.base * q.pieces * 100) / 100; }
+      else q[k] = v;
+      save(); draw();
+    }));
+    $('#lsize').addEventListener('change', (e) => { size = e.target.value; localStorage.setItem('mpc_label_size', size); draw(); });
     $$('[data-x]').forEach((b) => b.addEventListener('click', () => { queue.splice(Number(b.dataset.x), 1); save(); draw(); }));
     $('#lclear').addEventListener('click', () => { queue.length = 0; save(); draw(); });
     $('#lprint').addEventListener('click', () => submitting($('#lprint'), async () => {
       if (!queue.length) { toast('Add products first.', true); return; }
-      for (const q of queue) {            // a price changed since the product was added to the list: the label prints the new one
-        try { const { item } = await api(`/products/${q.id}`); Object.assign(q, { name: item.name, price: item.price, mrp: item.mrp, unit: item.unit }); } catch (_) { /* as listed */ }
+      for (const q of queue) {
+        // today's price when nothing was typed; the sticker's barcode linked to the product (a pack barcode for a fixed weight)
+        try { const { item } = await api(`/products/${q.id}`); q.base = Number(item.price || 0); q.unit = item.unit;
+          if (!q.priceSet) q.price = q.unit === 'kg' ? Math.round(q.base * (Number(q.grams) || 1000) / 10) / 100 : Math.round(q.base * (Number(q.pieces) || 1) * 100) / 100; } catch (_) { /* as typed */ }
+        const pack = q.unit === 'kg' && Number(q.grams) > 0 && Number(q.grams) !== 1000;
+        if (q.code !== q.code0 || pack) {
+          const r = await api(`/products/${q.id}/label-barcode`, { method: 'POST', body: { code: q.code !== q.code0 ? q.code : '', grams: pack ? Number(q.grams) : 0 } });
+          q.code = r.code; q.code0 = pack ? q.code0 : r.code;
+        }
       }
       save();
-      const html = queue.flatMap((q) => Array.from({ length: q.n }, () => `<div class="blabel"><div class="bl-n">${esc(q.name)}</div>
-        <div class="bl-p"><span>${q.mrp && Number(q.mrp) > Number(q.price) ? `MRP ₹${esc(Number(q.mrp).toFixed(2))}` : esc(App.settings.name).slice(0, 22)}</span>
-        <b>₹${esc(Number(q.price || 0).toFixed(2))}${q.unit === 'kg' ? '/kg' : ''}</b></div>${barcodeSvg(q.code)}<div class="bl-c">${esc(q.code)}</div></div>`)).join('');
-      $('#print-area').innerHTML = `<div class="label-sheet">${html}</div>`;
-      setTimeout(() => window.print(), 80);
+      const [w, h] = size.split('x');
+      let pg = document.getElementById('pgsize');
+      if (!pg) { pg = document.createElement('style'); pg.id = 'pgsize'; document.head.appendChild(pg); }
+      pg.textContent = `@media print { @page { size: ${w}mm ${h}mm; margin: 0; } }`;
+      $('#print-area').innerHTML = `<div class="label-sheet">${queue.flatMap((q) => Array.from({ length: q.n }, () => labelHtml(q, size))).join('')}</div>`;
+      const done = () => { pg.textContent = ''; window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      setTimeout(() => window.print(), 300);
       draw();
     }));
   };

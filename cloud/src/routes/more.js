@@ -290,6 +290,7 @@ const expenses = require('../expenses');
 const catalog = require('../catalog');
 r.get('/offers', need('stock_view'), wrap(async (req, res) => ok(res, { offers: await catalog.offers() })));
 r.post('/offers', need('products'), wrap(async (req, res) => { await catalog.setOffer(req.body || {}, req.user); ok(res); }));
+r.post('/products/:id/label-barcode', need('daily'), wrap(async (req, res) => ok(res, await catalog.labelBarcode(req.params.id, req.body || {}, req.user))));
 r.post('/products/:id/barcode/internal', need('products'), wrap(async (req, res) => ok(res, { code: await catalog.internalBarcode(req.params.id, req.user) })));
 r.get('/expenses', need('daily'), wrap(async (req, res) => {
   const [from, to] = reports.range(req.query.period || req.query.from ? req.query : { period: 'month' });

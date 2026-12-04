@@ -10,6 +10,7 @@ const DEFAULTS = {
   phone: '9841123414',
   gstin: '33BCDPA6967J1ZJ',
   fssai: '',
+  receipt_left_mm: '5',            // blank space on the left of the printed bill (mm): the bill printer cut the left edge
   invoice_prefix: 'MPC',           // bill numbers: PREFIX/MMYY/T<counter>/<number>, e.g. MU/1126/T2/107
   bill_footer: 'THANK U VISIT AGAIN',
   shop_url: 'https://mpccustomer.zeravista.com',   // the customers' site, for the QR poster and WhatsApp tracking links

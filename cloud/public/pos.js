@@ -191,7 +191,12 @@ function resolve(text) {
   const m = text.match(/^(\d+(?:\.\d+)?)\s*[*xX]\s*(.+)$/);       // "3*8901234567890" = 3 of that item
   if (m) { qty = Money.milli(m[1]); text = m[2].trim(); }
   const bc = POS.byCode.get(text);                                // a known barcode first (shop-printed labels start with 2 too)
-  if (bc) return { it: POS.byId.get(bc.id), qty: qty ? Math.round(qty * bc.per / 1000) : bc.per };
+  if (bc) {
+    const item = POS.byId.get(bc.id);
+    // a weighed product's own barcode: the weight is asked (a pack barcode, e.g. a 250 g sticker, bills its weight)
+    if (item && item.unit === 'kg' && bc.per === 1000 && !qty) return { it: item, qty: null };
+    return { it: item, qty: qty ? Math.round(qty * bc.per / 1000) : bc.per };
+  }
   const sl = scaleLabel(text);
   if (sl) return sl;
   const byPlu = POS.byPlu.get(text) || POS.byPlu.get(String(Number(text)));
@@ -264,7 +269,13 @@ function onScan(e) {
   else toast(`"${r.text}" not found.`, true);
 }
 
-async function unknownBarcode(code) {
+async function unknownBarcode(code, again = true) {
+  // a sticker printed a moment ago on another PC: read the product list again before calling the barcode new
+  if (again) {
+    try { await loadCatalogue(true); } catch (_) { /* offline: ask */ }
+    const r = resolve(code);
+    if (r.it) { addItem(r.it, r.qty); return; }
+  }
   posEvent('unknown_barcode', 0, `Unknown barcode ${code}`);
   const d = modal(`<h3>New barcode: ${esc(code)}</h3><p>This product is not in the list yet.</p>
     <div class="actions"><button data-close>Cancel</button><button id="link">Search & link to a product</button><button class="primary" id="add" autofocus>Add new product</button></div>`);

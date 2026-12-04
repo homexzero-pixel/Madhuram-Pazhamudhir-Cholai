@@ -100,6 +100,36 @@ async function internalBarcode(itemId, user) {
   return code;
 }
 
+// The barcode printed on a sticker (Daily tools → Barcode labels). A weighed product packed in a fixed weight (250 g)
+// gets its own pack barcode, so scanning the sticker at the counter bills that weight. A barcode typed on the sticker is
+// linked to the product when it is free; one used by another product is refused.
+async function labelBarcode(itemId, { code, grams } = {}, user) {
+  const it = await db.one('SELECT id, name, unit FROM items WHERE id=?', [Number(itemId)]);
+  if (!it) throw new UserError('Product not found.', 404);
+  const g = Math.round(Number(grams) || 0);
+  const per = it.unit === 'kg' && g > 0 && g !== 1000 ? (g / 1000).toFixed(3) : '1';
+  let c = String(code || '').trim();
+  if (c && !/^[0-9A-Za-z\-]{1,32}$/.test(c)) throw new UserError(`Barcode '${c}' should be 1–32 letters or digits.`);
+  if (!c && per !== '1') {                 // 28 + product + grams + check digit
+    if (g > 99999) throw new UserError('Weight is too large for a pack barcode.');
+    const body = `28${String(it.id).padStart(6, '0')}${String(g).padStart(4, '0')}`.slice(0, 12);
+    const sum = [...body].reduce((a, d, i) => a + Number(d) * (i % 2 ? 3 : 1), 0);
+    c = body + ((10 - (sum % 10)) % 10);
+  }
+  if (!c) return { code: await internalBarcode(it.id, user), per: '1' };
+  const have = await db.one('SELECT item_id, per FROM barcodes WHERE code=?', [c]);
+  if (have && have.item_id !== it.id) {
+    const other = await db.one('SELECT name FROM items WHERE id=?', [have.item_id]);
+    throw new UserError(`Barcode ${c} belongs to ${other ? other.name : 'another product'}.`);
+  }
+  if (!have) {
+    await db.query('INSERT INTO barcodes (code, item_id, per) VALUES (?,?,?)', [c, it.id, per]);
+    await db.query('UPDATE items SET updated_at=? WHERE id=?', [nowIST(), it.id]);
+    await audit({ user_id: user.id, action: 'barcode', summary: `Sticker barcode ${c} for ${it.name}${per !== '1' ? ` (${g} g pack)` : ''}` });
+  }
+  return { code: c, per: have ? String(have.per) : per };
+}
+
 async function stockNow() {
   return (await db.query('SELECT id, on_hand FROM items WHERE active=1')).map((r) => [r.id, qtyStr(milli(r.on_hand))]);
 }
@@ -538,5 +568,5 @@ async function importCsv(text, user) {
   return { created, updated, barcodes, errors: errors.slice(0, 50) };
 }
 
-module.exports = { bulkOffer, clearOffers, setOffer, offers, internalBarcode, stockNow, setCount, counterCatalogue, version, search, get, save, receive, receiveIn, writeOff, issue, moves, importCsv, parseCsv,
+module.exports = { labelBarcode, bulkOffer, clearOffers, setOffer, offers, internalBarcode, stockNow, setCount, counterCatalogue, version, search, get, save, receive, receiveIn, writeOff, issue, moves, importCsv, parseCsv,
   categoryId, UNITS };
