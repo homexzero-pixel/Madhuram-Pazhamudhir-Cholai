@@ -695,6 +695,7 @@ async function complete(payments) {
     billPreview(bill);
     if (wasOrder) toast(`${wasOrder} is billed and packed. Next: Online orders → ${wasMode === 'pickup' ? 'Ready for pickup' : 'Out for delivery'}.`);
     refreshStock().then(renderTiles).catch(() => {});
+    showCounterTotal();
   } catch (err) {
     $('#status').textContent = '';
     if (err.offline) toast('Not saved: no internet. The bill is kept on screen. Try the payment key again when the internet is back.', true);
@@ -790,6 +791,17 @@ function renderBill() {
       : '<span class="muted">No customer (F7)</span>');
 }
 
+// this counter's sales today, next to the counter name (refreshed after every bill)
+async function showCounterTotal() {
+  const box = $('#ctotal');
+  if (!box) return;
+  try {
+    const { today } = await api(`/shift?counter=${encodeURIComponent(myCounter())}`);
+    if (!$('#ctotal')) return;
+    $('#ctotal').innerHTML = `Today: <b>${inr(today.total)}</b> · ${today.bills} bill${today.bills === 1 ? '' : 's'}`;
+  } catch (_) { /* offline: keep the last figure */ }
+}
+
 function renderShift() {
   const box = $('#shiftbox');
   if (!box) return;
@@ -826,6 +838,7 @@ async function refreshShift() {
   POS.shift = shift;
   POS.lastClosed = lastClosed;
   renderShift();
+  showCounterTotal();
 }
 
 const exactCash = () => { const t = Money.rs(totals().total); complete([{ method: 'cash', amount: t, tendered: t }]); };
@@ -877,7 +890,7 @@ App.views.bill = async (main) => {
   POS.sel = POS.bill.lines.length - 1;
   main.innerHTML = `<div class="pos">
     <div class="pos-left">
-      <div class="pos-head"><button class="counter-btn" id="pc" title="Change counter">${esc(myCounter())}</button><span id="shiftbox"></span>
+      <div class="pos-head"><button class="counter-btn" id="pc" title="Change counter">${esc(myCounter())}</button><span class="ctotal" id="ctotal" title="This counter's sales today"></span><span id="shiftbox"></span>
         <div class="held-strip" id="held"></div><span class="muted small" id="status"></span></div>
       <input id="scan" class="scan" placeholder="Scan barcode, or type name / PLU / code and press Enter" autocomplete="off" autofocus>
       <div class="results" id="results" hidden></div>

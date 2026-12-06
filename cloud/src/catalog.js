@@ -293,6 +293,7 @@ async function save(data, user) {
         await q(`UPDATE items SET name=?, name_ta=?, category_id=?, unit=?, price=?, mrp=?, gst_rate=?, tax_class=?, hsn=?,
           reorder_level=?, active=?, plu=?, updated_at=? WHERE id=?`, [...fields, id]);
         if (old.price !== fields[4]) {
+          await q('UPDATE items SET price_at=? WHERE id=?', [nowIST(), id]);
           await audit({ user_id: user.id, action: 'price_change', summary: `${name}: ₹${old.price ?? '-'} → ₹${fields[4] ?? '-'}` }, q);
         }
         const cost = data.cost === undefined || String(data.cost).trim() === '' ? null : paise(data.cost, 'buying price');
@@ -308,6 +309,7 @@ async function save(data, user) {
         const r = await q(`INSERT INTO items (name, name_ta, category_id, unit, price, mrp, gst_rate, tax_class, hsn, reorder_level, active,
           plu, updated_at, sku, cost, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [...fields, sku, rs(paise(data.cost) || 0), now]);
         id = r.insertId;
+        await q('UPDATE items SET price_at=? WHERE id=?', [now, id]);       // a new product shows on the Price board today
         await audit({ user_id: user.id, action: 'product_add', summary: `${sku} ${name} added at ₹${fields[4] ?? '-'}` }, q);
       }
     } catch (err) {

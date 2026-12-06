@@ -669,15 +669,18 @@ App.views.owner = async (main) => {
     };
     const cat = decodeURIComponent(hashParam('cat') || '');
     const q = decodeURIComponent(hashParam('q') || '');
-    const { items, cats } = await api(`/owner/prices?cat=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}`);
+    // without a category or search: the Today's prices list plus every product added or changed today (any section)
+    const { items, cats } = await api(`/owner/prices?cat=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}&board=1`);
+    const fresh = items.filter((i) => i.changed_today && i.price);
     const picked = new Set(JSON.parse(sessionStorage.getItem('mpc_board') || '[]'));
     body.innerHTML = `<div class="row" style="margin-bottom:10px">
       <input id="bfind" placeholder="Scan barcode or type a name, Enter" value="${esc(q)}" style="max-width:260px">
       <select id="bcat" style="max-width:220px"><option value="">Fruit & vegetables</option>${cats.map((c) => `<option ${c === cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-      <button id="ball">Select all shown</button><button id="bnone">Clear</button>
+      <button id="ball">Select all shown</button>${fresh.length ? `<button id="btoday">Select updated today (${fresh.length})</button>` : ''}<button id="bnone">Clear</button>
       <button class="primary big" id="bprint">${ico('printer')} Print selected (<span id="bn">0</span>)</button></div>
+      <p class="small muted" style="margin:0 0 8px">Products added or changed today on Today's prices come first${fresh.length ? ` (${fresh.length} today)` : ''}.</p>
       <div class="boards">${items.filter((i) => i.price).map((i) => `<button class="board ${picked.has(i.id) ? 'on' : ''}" data-id="${i.id}">
-        <span class="bn">${esc(i.name)}</span><span class="bt ta">${esc(i.name_ta)}</span>
+        ${i.changed_today ? '<span class="pill" style="position:absolute;top:6px;right:6px;font-size:.7rem">Updated today</span>' : ''}<span class="bn">${esc(i.name)}</span><span class="bt ta">${esc(i.name_ta)}</span>
         <span class="bp">₹${esc(priceOf(i).now)}<small>${esc(priceOf(i).unit)}</small>${priceOf(i).was ? `<small class="muted"> (was ₹${esc(priceOf(i).was)})</small>` : ''}</span></button>`).join('') || '<p class="muted">Nothing found.</p>'}</div>`;
     const count = () => { $('#bn').textContent = picked.size; sessionStorage.setItem('mpc_board', JSON.stringify([...picked])); };
     $$('.board', body).forEach((b) => b.addEventListener('click', () => {
@@ -686,6 +689,7 @@ App.views.owner = async (main) => {
       b.classList.toggle('on'); count();
     }));
     $('#ball').addEventListener('click', () => { $$('.board', body).forEach((b) => { picked.add(Number(b.dataset.id)); b.classList.add('on'); }); count(); });
+    if ($('#btoday')) $('#btoday').addEventListener('click', () => { for (const i of fresh) picked.add(i.id); $$('.board', body).forEach((b) => b.classList.toggle('on', picked.has(Number(b.dataset.id)))); count(); });
     $('#bnone').addEventListener('click', () => { picked.clear(); $$('.board', body).forEach((b) => b.classList.remove('on')); count(); });
     $('#bcat').addEventListener('change', (e) => { location.hash = `#/owner?tab=board&cat=${encodeURIComponent(e.target.value)}`; });
     $('#bfind').addEventListener('keydown', (e) => { if (e.key === 'Enter') location.hash = `#/owner?tab=board&q=${encodeURIComponent(e.target.value.trim())}`; });
@@ -693,7 +697,7 @@ App.views.owner = async (main) => {
       if (!picked.size) { toast('Tap the products to print first.', true); return; }
       // the latest prices at the moment of printing (also for products ticked in another category)
       const all = new Map();
-      try { for (const i of (await api(`/owner/prices?cat=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}`)).items) all.set(i.id, i); } catch (_) { for (const i of items) all.set(i.id, i); }
+      try { for (const i of (await api(`/owner/prices?cat=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}&board=1`)).items) all.set(i.id, i); } catch (_) { for (const i of items) all.set(i.id, i); }
       for (const id of [...picked].filter((x) => !all.has(x))) {
         try { const r = await api(`/owner/prices?q=${encodeURIComponent((await api(`/products/${id}`)).item.name)}`); const f = r.items.find((x) => x.id === id); if (f) all.set(id, f); } catch (_) { /* removed */ }
       }
@@ -1038,7 +1042,12 @@ function barcodeSvg(code) {
 // printing: the name, the weight or count in the pack (250 g, 1 kg, 6 pcs), the price for that pack, the packed date,
 // the expiry date, the barcode and the number of copies. Printed in the shop's colour design (75 × 50 mm) or small
 // (50 × 25 mm). A weighed product packed in a fixed weight gets its own pack barcode, so the counter bills that weight.
-const LABEL_SIZES = [['75x50', '75 × 50 mm, colour design'], ['100x50', '100 × 50 mm, colour design'], ['50x25', '50 × 25 mm, small']];
+// What to print on: the shop's sticker rolls already carry the logo, address and FSSAI (printed by a press), so on them
+// only the product details are printed into the blank space: "old" = the current roll (red MADHURAM PAZHAMUDHIR SOLAI),
+// "new" = the new roll made from the template (Download the template for the printing shop). "Full" prints everything.
+const LABEL_SIZES = [['old', 'Old sticker roll: print only the details'], ['new', 'New sticker roll: print only the details'],
+  ['75x50', 'Full design 75 × 50 mm (prints everything)'], ['100x50', 'Full design 100 × 50 mm'], ['50x25', 'Small 50 × 25 mm']];
+const labelPage = (size) => (size === 'old' || size === 'new' ? [75, 50] : size.split('x').map(Number));
 const dmy = (v) => (v ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : '');
 function labelWeight(q) {                      // "250 g", "1.5 kg", "6 pcs" for the sticker
   if (q.unit === 'kg') {
@@ -1053,31 +1062,41 @@ function labelPrice(q) {
   const per = q.unit === 'kg' && !(Number(q.grams) > 0) ? '/kg' : '';
   return `₹${v.toFixed(2)}${per}`;
 }
-function labelHtml(q, size) {
+function labelHtml(q, size, off = { x: 0, y: 0 }) {
   const s = App.settings;
   const wt = labelWeight(q);
+  const shift = `transform:translate(${Number(off.x) || 0}mm, ${Number(off.y) || 0}mm)`;
+  if (size === 'old') {          // the current roll: the details go in the blank space right of the apple, above the address
+    return `<div class="olabel"><div class="ol-in" style="${shift}">
+      <div class="ol-name">${esc(q.name)}${wt ? `<small>Net wt ${esc(wt)}</small>` : ''}</div><div class="ol-price">${esc(labelPrice(q))}</div>
+      <div class="ol-code">${barcodeSvg(q.code)}<div>${esc(q.code)}</div></div>
+      <div class="ol-dates"><div>PKD: <b>${esc(dmy(q.pkd)) || '__________'}</b></div><div>EXP: <b>${esc(dmy(q.exp)) || '__________'}</b></div></div></div></div>`;
+  }
   if (size === '50x25') {
     return `<div class="blabel"><div class="bl-n">${esc(q.name)}${wt ? ` · ${esc(wt)}` : ''}</div>
       <div class="bl-p"><span>${q.exp ? `EXP ${esc(dmy(q.exp))}` : q.pkd ? `PKD ${esc(dmy(q.pkd))}` : esc(s.name).slice(0, 22)}</span><b>${esc(labelPrice(q))}</b></div>
       ${barcodeSvg(q.code)}<div class="bl-c">${esc(q.code)}</div></div>`;
   }
   const addr = String(s.address || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join(', ').replace(/,(?=\S)/g, ', ');   // the full address
-  return `<div class="slabel s${size}">
-    <div class="sl-top"><img class="sl-apple" src="/img/shop-logo.webp" alt=""><img class="sl-logo" src="/img/logo-full.webp" alt="${esc(s.name)}">
+  const mode = size === 'new' ? 'dataonly' : size === 'template' ? 'tplonly' : '';
+  return `<div class="slabel s${size === 'new' || size === 'template' ? '75x50' : size} ${mode}"><div class="sl-wrap" style="${size === 'new' ? shift : ''}">
+    <div class="sl-top tp"><img class="sl-apple" src="/img/shop-logo.webp" alt=""><img class="sl-logo" src="/img/logo-full.webp" alt="${esc(s.name)}">
       <span class="sl-veg" title="Vegetarian"><i></i></span></div>
-    <div class="sl-mid"><div class="sl-name">${esc(q.name)}${wt ? `<small>Net wt ${esc(wt)}</small>` : ''}</div><div class="sl-price">${esc(labelPrice(q))}</div></div>
-    <div class="sl-bc"><div class="sl-code">${barcodeSvg(q.code)}<div class="sl-num">${esc(q.code)}</div></div>
-      <div class="sl-dates"><div><b>PKD Date:</b> <span>${esc(dmy(q.pkd)) || '&nbsp;'}</span></div><div><b>Expiry Date:</b> <span>${esc(dmy(q.exp)) || '&nbsp;'}</span></div></div></div>
-    <div class="sl-foot"><div>${esc(addr)}</div><div>${[s.phone ? `Ph: ${esc(s.phone)}` : '', s.fssai ? `FSSAI: ${esc(s.fssai)}` : ''].filter(Boolean).join(' <i>|</i> ')}</div></div></div>`;
+    <div class="sl-mid"><div class="sl-name dt">${esc(q.name)}${wt ? `<small>Net wt ${esc(wt)}</small>` : ''}</div><div class="sl-price dt">${esc(labelPrice(q))}</div></div>
+    <div class="sl-bc"><div class="sl-code dt">${barcodeSvg(q.code)}<div class="sl-num">${esc(q.code)}</div></div>
+      <div class="sl-dates"><div><b class="tp">PKD Date:</b> <span><em class="dt">${esc(dmy(q.pkd)) || '&nbsp;'}</em></span></div><div><b class="tp">Expiry Date:</b> <span><em class="dt">${esc(dmy(q.exp)) || '&nbsp;'}</em></span></div></div></div>
+    <div class="sl-foot tp"><div>${esc(addr)}</div><div>${[s.phone ? `Ph: ${esc(s.phone)}` : '', s.fssai ? `FSSAI: ${esc(s.fssai)}` : ''].filter(Boolean).join(' <i>|</i> ')}</div></div></div></div>`;
 }
 
 async function labelsTab(body) {
   const queue = JSON.parse(sessionStorage.getItem('mpc_labels') || '[]');
   const save = () => sessionStorage.setItem('mpc_labels', JSON.stringify(queue));
-  let size = localStorage.getItem('mpc_label_size') || '75x50';
+  let size = localStorage.getItem('mpc_label_size') || 'old';
+  if (!LABEL_SIZES.some(([v]) => v === size)) size = 'old';
+  const off = JSON.parse(localStorage.getItem('mpc_label_off') || '{"x":0,"y":0}');
   const draw = () => {
     body.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="grid2"><div><label>Product (scan or type, Enter)</label><input id="lfind" placeholder="Barcode or name"></div>
-      <div><label>Sticker size</label><div class="row"><select id="lsize" style="max-width:240px">${LABEL_SIZES.map(([v, l]) => `<option value="${v}" ${v === size ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <div><label>Print on</label><div class="row"><select id="lsize" style="max-width:330px">${LABEL_SIZES.map(([v, l]) => `<option value="${v}" ${v === size ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="primary" id="lprint">${ico('printer')} Print labels</button><button id="lclear">Clear list</button></div></div></div>
       <p class="small muted" style="margin:8px 0 0">Every box can be changed before printing. For a weighed product type the weight in the pack (250 g):
       the price for that pack is worked out from today's price per kg (you can change it). The sticker printer prints in colour; choose its paper size
@@ -1091,7 +1110,13 @@ async function labelsTab(body) {
         <td><input data-k="code" value="${esc(q.code || '')}" style="width:150px"></td>
         <td><input data-k="n" value="${q.n}" inputmode="numeric" style="width:60px"></td>
         <td class="r"><button class="icon-btn danger" data-x="${i}" aria-label="Remove">${ico('x')}</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">No products added.</td></tr>'}</table></div>
-      ${queue.length ? `<h3>Preview</h3><div class="lprev">${labelHtml(queue[0], size)}</div>` : ''}`;
+      ${size === 'old' || size === 'new' ? `<div class="row" style="margin-top:10px;gap:10px;align-items:end">
+        <div><label>Move the print right (mm)</label><input id="offx" inputmode="decimal" value="${off.x}" style="width:90px"></div>
+        <div><label>Move the print down (mm)</label><input id="offy" inputmode="decimal" value="${off.y}" style="width:90px"></div>
+        <p class="small muted" style="margin:0;flex:1">If the details do not sit in the blank space of the roll, print one sticker and move them here (minus moves left / up).</p></div>` : ''}
+      <div class="row" style="margin-top:10px"><button id="ltpl">${ico('download')} New sticker design for the printing shop</button></div>
+      ${queue.length ? `<h3>Preview</h3><div class="lprev ${size === 'old' ? 'lprev-old' : size === 'new' ? 'lprev-new' : ''}">${labelHtml(queue[0], size, off)}</div>
+        ${size === 'old' || size === 'new' ? '<p class="small muted">The grey parts are already on the roll; only the black details are printed.</p>' : ''}` : ''}`;
     pickProduct($('#lfind'), (it) => submitting(null, async () => {
       const own = it.codes.filter((c) => !/^28\d{11}$/.test(c));            // not a pack barcode made for an earlier sticker
       const found = own.find((c) => eanBits(c)) || own[0] || (await api(`/products/${it.id}/barcode/internal`, { method: 'POST', body: {} })).code;
@@ -1111,6 +1136,21 @@ async function labelsTab(body) {
       save(); draw();
     }));
     $('#lsize').addEventListener('change', (e) => { size = e.target.value; localStorage.setItem('mpc_label_size', size); draw(); });
+    for (const k of ['x', 'y']) {
+      if ($(`#off${k}`)) $(`#off${k}`).addEventListener('change', (e) => { off[k] = Math.max(-20, Math.min(20, Number(e.target.value) || 0)); localStorage.setItem('mpc_label_off', JSON.stringify(off)); draw(); });
+    }
+    $('#ltpl').addEventListener('click', () => {      // the new roll's design (no product details), 75 × 50 mm, for the press
+      const w = window.open('', '_blank');
+      if (!w) { toast('Allow pop-ups for this site to open the design.', true); return; }
+      const css = [...document.styleSheets].map((ss) => { try { return [...ss.cssRules].map((r) => r.cssText).join('\n'); } catch (_) { return ''; } }).join('\n');
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Madhuram sticker design 75x50 mm</title><base href="${location.origin}/">
+        <style>${css}\n@page { size: 75mm 50mm; margin: 0; } body { margin: 0; background: #fff; } .note { font: 14px Arial; padding: 12px; } @media print { .note { display: none; } }</style></head>
+        <body><div class="note">Sticker design 75 × 50 mm for the printing shop. Print to PDF (Save as PDF, no margins) and send the PDF.
+        The blank spaces are for the product name, price, barcode and dates printed by the shop's sticker printer.</div>
+        ${labelHtml({ name: '', price: 0, code: '', unit: 'pcs' }, 'template')}</body></html>`);
+      w.document.close();
+      setTimeout(() => w.print(), 800);
+    });
     $$('[data-x]').forEach((b) => b.addEventListener('click', () => { queue.splice(Number(b.dataset.x), 1); save(); draw(); }));
     $('#lclear').addEventListener('click', () => { queue.length = 0; save(); draw(); });
     $('#lprint').addEventListener('click', () => submitting($('#lprint'), async () => {
@@ -1126,11 +1166,11 @@ async function labelsTab(body) {
         }
       }
       save();
-      const [w, h] = size.split('x');
+      const [w, h] = labelPage(size);
       let pg = document.getElementById('pgsize');
       if (!pg) { pg = document.createElement('style'); pg.id = 'pgsize'; document.head.appendChild(pg); }
       pg.textContent = `@media print { @page { size: ${w}mm ${h}mm; margin: 0; } }`;
-      $('#print-area').innerHTML = `<div class="label-sheet">${queue.flatMap((q) => Array.from({ length: q.n }, () => labelHtml(q, size))).join('')}</div>`;
+      $('#print-area').innerHTML = `<div class="label-sheet">${queue.flatMap((q) => Array.from({ length: q.n }, () => labelHtml(q, size, off))).join('')}</div>`;
       const done = () => { pg.textContent = ''; window.removeEventListener('afterprint', done); };
       window.addEventListener('afterprint', done);
       setTimeout(() => window.print(), 300);

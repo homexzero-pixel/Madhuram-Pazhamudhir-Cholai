@@ -565,3 +565,25 @@ dialog.pickprice { width: min(460px, 94vw); }
 
 /* the bill printer cut the left edge: Settings → Bill left margin (mm) */
 .receipt { padding-left: var(--rcpt-left, 3mm) !important; box-sizing: border-box; }
+.board { position: relative; }
+.ctotal { font-size: .9rem; color: var(--muted); margin: 0 10px; white-space: nowrap; }
+.ctotal b { color: var(--ok, #157a32); }
+
+/* the new roll (pre-printed): only the details print; the template: only the design */
+.slabel .sl-wrap { display: flex; flex-direction: column; height: 100%; }
+.slabel .sl-dates em { font-style: normal; }
+.slabel.dataonly .tp { visibility: hidden; }
+.slabel.dataonly .sl-dates span { border-bottom-color: transparent; }
+.slabel.tplonly .dt { visibility: hidden; }
+.lprev-new .slabel.dataonly .tp { visibility: visible; opacity: .25; }
+/* the old roll (red MADHURAM PAZHAMUDHIR SOLAI, apple on the left, address and FSSAI at the bottom): details in the blank space */
+.olabel { width: 75mm; height: 50mm; position: relative; overflow: hidden; background: #fff; color: #000; font-family: Arial, "Helvetica Neue", sans-serif;
+  page-break-after: always; break-after: page; }
+.olabel .ol-in { position: absolute; inset: 0; }
+.olabel .ol-name { position: absolute; left: 18mm; top: 14.2mm; width: 36mm; font-size: 3.4mm; font-weight: 800; line-height: 1.1; max-height: 7.6mm; overflow: hidden; }
+.olabel .ol-name small { display: block; font-size: 2.5mm; font-weight: 700; }
+.olabel .ol-price { position: absolute; right: 4mm; top: 13.6mm; font-size: 5mm; font-weight: 800; white-space: nowrap; }
+.olabel .ol-code { position: absolute; left: 18mm; top: 22.8mm; width: 30mm; text-align: center; font-size: 2.2mm; letter-spacing: .2mm; }
+.olabel .ol-code svg { width: 100%; height: 9mm; display: block; }
+.olabel .ol-dates { position: absolute; left: 51mm; top: 24.2mm; font-size: 2.5mm; display: grid; gap: 1.6mm; white-space: nowrap; }
+.lprev-old .olabel { background: #fff url('/img/old-sticker.png') center / 100% 100% no-repeat; }

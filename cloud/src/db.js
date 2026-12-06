@@ -135,6 +135,7 @@ const COLUMNS = [
   // Today's prices remembers how each product is shown there: price per 1000 / 500 / 250 / 100 g, stock in kg or g
   ['items', 'show_per_g', 'INT NULL'],
   ['items', 'stock_in', 'VARCHAR(3) NULL'],
+  ['items', 'price_at', 'DATETIME NULL'],      // when the price, offer or unit last changed (Price board: updated today)
 ];
 
 // The tables and columns. Checked only when they changed since the last start (a fingerprint is kept in settings), so a

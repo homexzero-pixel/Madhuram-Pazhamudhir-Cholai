@@ -135,7 +135,10 @@ r.post('/bills/:id/printed', need('bill'), wrap(async (req, res) => {
 r.get('/shift', need('bill'), wrap(async (req, res) => {
   const counter = billing.cleanCounter(req.query.counter);
   const shift = await billing.openShift(counter);
-  ok(res, { shift, summary: shift ? await billing.cashSummary(shift.id) : null, last_closed: shift ? null : await billing.lastClosed(counter) });
+  // this counter's sales today (shown next to the counter name on the billing screen)
+  const t = await db.one('SELECT COUNT(*) n, COALESCE(SUM(total), 0) total FROM sales WHERE counter=? AND business_date=?', [counter, require('../money').todayIST()]);
+  ok(res, { shift, summary: shift ? await billing.cashSummary(shift.id) : null, last_closed: shift ? null : await billing.lastClosed(counter),
+    today: { bills: Number(t.n), total: String(t.total) } });
 }));
 r.post('/shift/open', need('cash'), wrap(async (req, res) => ok(res, { id: await billing.startShift(req.user, req.body.counter, req.body.float) })));
 r.post('/shift/close', need('cash'), wrap(async (req, res) => {

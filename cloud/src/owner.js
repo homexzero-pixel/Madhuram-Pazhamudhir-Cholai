@@ -16,20 +16,23 @@ const inr = (p) => {
 // ------------------------------------------------------------------ today's prices (fruit & vegetable rates change every morning)
 // The first list (no category, nothing searched): loose items sold by weight, and the fruit and vegetables sold by the piece.
 const FRESH = ['veg', 'fruits', 'exotics'];
-async function priceList({ cat = '', q = '' } = {}) {
+async function priceList({ cat = '', q = '', board = '' } = {}) {
   const sections = require('./sections');
   const where = ["i.sku <> 'DELIVERY'", 'i.active=1'];       // removed products are not listed
   const args = [];
   if (cat) { where.push('c.name=?'); args.push(cat); } else if (!q) {
     const fresh = new Set();
     for (const k of FRESH) for (const id of await sections.idsOf(k)) fresh.add(id);
-    where.push("(i.unit='kg' OR i.id IN (?))"); args.push(sections.inList(fresh));
+    // the Price board also lists every product whose price was added or changed today, whatever its section
+    where.push(board ? "(i.unit='kg' OR i.id IN (?) OR i.price_at >= ?)" : "(i.unit='kg' OR i.id IN (?))"); args.push(sections.inList(fresh));
+    if (board) args.push(`${todayIST()} 00:00:00`);
   }
   if (q) { where.push('(i.name LIKE ? OR i.name_ta LIKE ? OR i.sku=? OR i.id IN (SELECT item_id FROM barcodes WHERE code=?))'); args.push(`%${q}%`, `%${q}%`, q, q); }
   const today = todayIST();
   const items = await db.query(`SELECT i.id, i.name, i.name_ta, i.unit, i.price, i.mrp, i.on_hand, i.reserved, i.active, c.name cat, i.show_per_g, i.stock_in,
+      (i.price_at >= '${todayIST()} 00:00:00') changed_today,
       IF(i.offer_price IS NOT NULL AND ? BETWEEN COALESCE(i.offer_from, '2000-01-01') AND COALESCE(i.offer_to, '2999-12-31'), i.offer_price, NULL) offer
-    FROM items i LEFT JOIN categories c ON c.id=i.category_id WHERE ${where.join(' AND ')} ORDER BY c.name, i.name LIMIT 600`, [today, ...args]);
+    FROM items i LEFT JOIN categories c ON c.id=i.category_id WHERE ${where.join(' AND ')} ORDER BY ${board ? 'changed_today DESC, ' : ''}c.name, i.name LIMIT 600`, [today, ...args]);
   const cats = await db.query(`SELECT DISTINCT c.name FROM categories c JOIN items i ON i.category_id=c.id WHERE i.active=1 ORDER BY c.name`);
   const always = await sections.alwaysIds();         // vegetables, fruits, dairy: online with a price alone (no stock count needed)
   return { items: items.map(({ reserved, ...i }) => ({ ...i, on_hand: qtyStr(milli(i.on_hand)), always: always.has(i.id),
@@ -51,7 +54,7 @@ async function savePrices(changes, user) {
       if (!it) continue;
       let price = it.price === null ? null : paise(it.price);
       if ((ch.unit === 'kg' || ch.unit === 'pcs') && ch.unit !== it.unit) {      // sold by kg ↔ by the piece
-        await q('UPDATE items SET unit=?, updated_at=? WHERE id=?', [ch.unit, now, it.id]);
+        await q('UPDATE items SET unit=?, updated_at=?, price_at=? WHERE id=?', [ch.unit, now, now, it.id]);
         await audit({ user_id: user.id, action: 'price_change',
           summary: `${it.name}: now sold ${ch.unit === 'kg' ? 'by kg' : 'by the piece'} (was ${it.unit === 'kg' ? 'by kg' : 'by the piece'}), ₹${it.price ?? '-'} (today's prices)` }, q);
         n += 1;
@@ -61,7 +64,7 @@ async function savePrices(changes, user) {
         if (p === null || p <= 0) throw new UserError(`${it.name}: enter a price above zero.`);
         if (it.mrp !== null && Number(it.mrp) > 0 && p > paise(it.mrp)) throw new UserError(`${it.name}: ₹${rs(p)} is more than MRP ₹${it.mrp}.`);
         if (price !== p) {
-          await q('UPDATE items SET price=?, active=1, updated_at=? WHERE id=?', [rs(p), now, it.id]);
+          await q('UPDATE items SET price=?, active=1, updated_at=?, price_at=? WHERE id=?', [rs(p), now, now, it.id]);
           await audit({ user_id: user.id, action: 'price_change', summary: `${it.name}: ₹${it.price ?? '-'} → ₹${rs(p)} (today's prices)` }, q);
           n += 1;
         }
@@ -69,11 +72,11 @@ async function savePrices(changes, user) {
       }
       if (ch.offer !== undefined) {
         if (!has(ch.offer)) {
-          if (it.offer_price !== null) { await q('UPDATE items SET offer_price=NULL, offer_from=NULL, offer_to=NULL, updated_at=? WHERE id=?', [now, it.id]); n += 1; }
+          if (it.offer_price !== null) { await q('UPDATE items SET offer_price=NULL, offer_from=NULL, offer_to=NULL, updated_at=?, price_at=? WHERE id=?', [now, now, it.id]); n += 1; }
         } else {
           const o = paise(ch.offer, 'offer price');
           if (o === null || o <= 0 || price === null || o >= price) throw new UserError(`${it.name}: the offer price must be below the price.`);
-          await q('UPDATE items SET offer_price=?, offer_from=?, offer_to=?, updated_at=? WHERE id=?', [rs(o), today, today, now, it.id]);
+          await q('UPDATE items SET offer_price=?, offer_from=?, offer_to=?, updated_at=?, price_at=? WHERE id=?', [rs(o), today, today, now, now, it.id]);
           await audit({ user_id: user.id, action: 'offer', summary: `${it.name}: today's offer ₹${rs(o)} (price ₹${rs(price)})` }, q);
           n += 1;
         }
