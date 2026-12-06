@@ -586,12 +586,12 @@ dialog.pickprice { width: min(460px, 94vw); }
 .olabel { width: 75mm; height: 50mm; position: relative; overflow: hidden; background: #fff; color: #000; font-family: Arial, "Helvetica Neue", sans-serif;
   page-break-after: always; break-after: page; }
 .olabel .ol-in { position: absolute; inset: 0; }
-.olabel .ol-name { position: absolute; left: 18mm; top: 14.2mm; width: 36mm; font-size: 3.4mm; font-weight: 800; line-height: 1.1; max-height: 7.6mm; overflow: hidden; }
-.olabel .ol-name small { display: block; font-size: 2.5mm; font-weight: 700; }
-.olabel .ol-price { position: absolute; right: 4mm; top: 13.6mm; font-size: 5mm; font-weight: 800; white-space: nowrap; }
-.olabel .ol-code { position: absolute; left: 18mm; top: 22.8mm; width: 30mm; text-align: center; font-size: 2.2mm; letter-spacing: .2mm; }
-.olabel .ol-code svg { width: 100%; height: 9mm; display: block; }
-.olabel .ol-dates { position: absolute; left: 51mm; top: 24.2mm; font-size: 2.5mm; display: grid; gap: 1.6mm; white-space: nowrap; }
+.olabel .ol-name { position: absolute; left: 15mm; top: 15.5mm; width: 34.5mm; font-size: 3.2mm; font-weight: 800; line-height: 1.1; max-height: 7.2mm; overflow: hidden; }
+.olabel .ol-name small { display: block; font-size: 2.6mm; font-weight: 700; }
+.olabel .ol-price { position: absolute; right: 4.5mm; top: 15mm; font-size: 4.6mm; font-weight: 800; white-space: nowrap; }
+.olabel .ol-code { position: absolute; left: 34.5mm; top: 23.5mm; width: 36mm; text-align: center; font-size: 2.4mm; letter-spacing: .2mm; }
+.olabel .ol-code svg { width: 100%; height: 7.5mm; display: block; }
+.olabel .ol-dates { position: absolute; left: 3.75mm; top: 27.5mm; font-size: 2.9mm; display: grid; gap: 2.2mm; white-space: nowrap; }
 .lprev-old .olabel { background: #fff url('/img/old-sticker.png') center / 100% 100% no-repeat; }
 
 /* online order dialog: the Rapido booking box for home delivery */

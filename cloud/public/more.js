@@ -1063,28 +1063,33 @@ function labelPrice(q) {
 const zplText = (v) => String(v || '').replace(/[\^~\\]/g, ' ').replace(/₹/g, 'Rs.').replace(/[^\x20-\x7e]/g, '').trim();
 function labelZpl(q, size, { off = { x: 0, y: 0 }, rot = 180, W = 0, H = 0 } = {}) {
   const [w, h] = labelPage(size);
-  const k = Math.min(1, (W || w) / w, (H || h) / h);
+  const SW = W || w; const SH = H || h;                                  // the sticker on the roll, mm
+  // the old roll is laid out by its own printed parts, so its places follow the sticker's real size (no shrinking)
+  const k = size === 'old' ? 1 : Math.min(1, SW / w, SH / h);
   const d = (mm) => Math.max(0, Math.round(mm * 8 * k));                 // 203 dpi = 8 dots per mm
   const ox = Number(off.x) || 0; const oy = Number(off.y) || 0;
   const wt = labelWeight(q);
   const price = zplText(labelPrice(q));
   // where each detail goes, in mm on the sticker: the old roll's blank space, else a plain layout over the whole sticker
+  // old roll (apple top left, red MADHURAM PAZHAMUDHIR SOLAI across the top, address and FSSAI along the bottom): the blank band
+  // between them holds the name and price on one line, then the dates on the left and the barcode on the right
   const L = size === 'old'
-    ? { nx: 18, ny: 14.2, nw: 36, nh: 3.4, px: 18, pw: 53, py: 13.6, ph: 5, bx: 18, by: 22.8, bw: 30, bh: 9, dx: 51, dy: 24.2, dh: 2.5 }
+    ? { nx: SW * 0.2, ny: SH * 0.31, nw: SW * 0.46, nh: SH * 0.065, px: SW * 0.2, pw: SW * 0.74, py: SH * 0.3, ph: SH * 0.095,
+      dx: SW * 0.05, dy: SH * 0.56, dh: SH * 0.058, bx: SW * 0.46, by: SH * 0.47, bw: SW * 0.5, bh: SH * 0.21 }
     : { nx: 3, ny: 3, nw: w * 0.62, nh: Math.min(4.2, h / 6), px: 3, pw: w - 6, py: 3, ph: Math.min(5, h / 5), bx: 3, by: h * 0.42, bw: w * 0.55, bh: h * 0.3, dx: w * 0.62, dy: h * 0.48, dh: Math.min(2.7, h / 9) };
   const code = String(q.code || '').replace(/\D/g, '') === String(q.code || '') && String(q.code || '').length === 13 && eanBits(q.code) ? 'ean' : 'c128';
   const modules = code === 'ean' ? 95 : 11 * (Math.ceil(String(q.code || '').length / (/^\d+$/.test(q.code || '') ? 2 : 1)) + 3) + 13;
   const bar = Math.max(1, Math.min(3, Math.floor(d(L.bw) / modules)));
   const f = (mm) => Math.max(14, d(mm));                                 // font height in dots
   const lines = [
-    '^XA', '^CI0', `^PW${d(W || w)}`, `^LL${d(H || h)}`, `^PO${rot === 180 ? 'I' : 'N'}`, `^LH${d(ox)},${d(oy)}`,
+    '^XA', '^CI0', `^PW${Math.round(SW * 8)}`, `^LL${Math.round(SH * 8)}`, `^PO${rot === 180 ? 'I' : 'N'}`, `^LH${d(ox)},${d(oy)}`,
     `^FO${d(L.nx)},${d(L.ny)}^A0N,${f(L.nh)},${f(L.nh)}^FB${d(L.nw)},2,0,L^FD${zplText(q.name)}^FS`,
-    wt ? `^FO${d(L.nx)},${d(L.ny) + 2 * f(L.nh) + 2}^A0N,${f(2.5)},${f(2.5)}^FDNet wt ${zplText(wt)}^FS` : '',
+    wt ? `^FO${d(L.nx)},${d(L.ny) + 2 * f(L.nh) + 3}^A0N,${f(L.dh)},${f(L.dh)}^FDNet wt ${zplText(wt)}^FS` : '',
     `^FO${d(L.px)},${d(L.py)}^A0N,${f(L.ph)},${f(L.ph)}^FB${d(L.pw)},1,0,R^FD${price}^FS`,
     `^FO${d(L.bx)},${d(L.by)}^BY${bar}`,
     code === 'ean' ? `^BEN,${d(L.bh - 2.5)},Y,N^FD${q.code.slice(0, 12)}^FS` : `^BCN,${d(L.bh - 2.5)},Y,N,N^FD${zplText(q.code)}^FS`,
     `^FO${d(L.dx)},${d(L.dy)}^A0N,${f(L.dh)},${f(L.dh)}^FDPKD: ${dmy(q.pkd) || '__________'}^FS`,
-    `^FO${d(L.dx)},${d(L.dy) + f(L.dh) + d(1.6)}^A0N,${f(L.dh)},${f(L.dh)}^FDEXP: ${dmy(q.exp) || '__________'}^FS`,
+    `^FO${d(L.dx)},${d(L.dy) + f(L.dh) + d(2.2)}^A0N,${f(L.dh)},${f(L.dh)}^FDEXP: ${dmy(q.exp) || '__________'}^FS`,
     `^PQ${Math.max(1, Math.min(500, Number(q.n) || 1))}`, '^XZ'];
   return lines.filter(Boolean).join('\n');
 }
