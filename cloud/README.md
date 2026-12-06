@@ -171,7 +171,7 @@ to the rider on delivery; it is not on the shop's bill.
 - **Payment:** home delivery orders are paid online by UPI; there is no cash on delivery. Takeaway can still be paid at the counter.
 - **Pin:** a map pin is required for every delivery address, so the rider finds the house.
 - **Estimate shown to the customer** (basket, order page, help page): minimum fare up to the first km, then a rate per km, rounded up
-  to ₹5; road distance = 1.3 × the straight line from the shop. Defaults: ₹65 up to 3 km, then ₹12 per km, up to 20 kg. Change them in
+  to ₹5; road distance = 1.3 × the straight line from the shop. Defaults: ₹65 up to 2 km, then ₹12 per km, up to 20 kg. Change them in
   Settings → Online orders (also the shop's map position). Code: `src/rapido.js`; the estimate is saved with the order (`rapido_km`, `rapido_fee`).
 - Rapido publishes no parcel rate card; the defaults come from public reports (about ₹25 base + ₹11/km for 0–5 km on bikes, ₹10–12/km in
   Chennai, Rapido Box ₹35 for 2 km at launch) with a ₹65 minimum as the shop asked. Check the real fare in the Rapido app now and then.

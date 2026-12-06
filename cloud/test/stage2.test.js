@@ -141,7 +141,7 @@ test('online order: closed, place, stock held, accept, invoice at packing, dispa
   const items = (await customer.get('/api/shop/items?q=ponni')).data.items;
   assert.equal(items[0].available, '21');
   const place = (o) => customer.post('/api/shop/order', { name: 'Meena', phone: '+91 98765 43210', mode: 'delivery', address: '4, Temple Street, near school',
-    slot, pay: 'upi', lat: 13.03, lng: 80.19, pincode: '600032', lines: [{ id: rice.id, qty: 2 }, { id: apple.id, qty: '0.5' }], ...o });
+    slot, pay: 'upi', lat: 13.02, lng: 80.18, pincode: '600087', lines: [{ id: rice.id, qty: 2 }, { id: apple.id, qty: '0.5' }], ...o });
   // home delivery: paid online by UPI (no cash on delivery), and a map pin for the Rapido rider
   assert.match((await place({ pay: 'cash' })).data.error, /UPI/);
   assert.match((await place({ lat: '', lng: '' })).data.error, /pin/);
@@ -153,7 +153,7 @@ test('online order: closed, place, stock held, accept, invoice at packing, dispa
   assert.equal(r.data.number, 'ON-00001');
   const track = (await customer.get(`/api/shop/track/${r.data.token}`)).data.order;
   assert.deepEqual([track.est_items, track.delivery_charge, track.est_total], ['245.00', '0.00', '245.00']);
-  assert.equal(track.rapido.fee, '65.00');                      // under 3 km from the shop: the minimum Rapido fare
+  assert.equal(track.rapido.fee, '65.00');                      // under 2 km from the shop: the minimum Rapido fare
   assert.equal((await customer.get('/api/shop/items?q=ponni')).data.items[0].available, '19');      // held for the order
 
   assert.equal((await cashier.get('/api/orders/badge')).data.new, 1);

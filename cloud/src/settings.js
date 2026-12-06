@@ -72,7 +72,7 @@ const DEFAULTS = {
   shop_lat: '13.0167807',          // the shop on the map (distances for the Rapido estimate)
   shop_lng: '80.1763917',
   rapido_min_fare: '65',           // ₹ up to the first km below
-  rapido_min_km: '3',
+  rapido_min_km: '2',
   rapido_per_km: '12',             // ₹ for every km after that
   rapido_max_kg: '20',
 };
