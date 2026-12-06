@@ -1058,6 +1058,54 @@ function labelPrice(q) {
   const per = q.unit === 'kg' && !(Number(q.grams) > 0) ? '/kg' : '';
   return `₹${v.toFixed(2)}${per}`;
 }
+// ---- straight to a Zebra sticker printer (ZPL), through Zebra's free "Browser Print" app on this computer: no print window,
+// the exact sticker size, nothing but the sticker's details (no page header, no web address)
+const zplText = (v) => String(v || '').replace(/[\^~\\]/g, ' ').replace(/₹/g, 'Rs.').replace(/[^\x20-\x7e]/g, '').trim();
+function labelZpl(q, size, { off = { x: 0, y: 0 }, rot = 180, W = 0, H = 0 } = {}) {
+  const [w, h] = labelPage(size);
+  const k = Math.min(1, (W || w) / w, (H || h) / h);
+  const d = (mm) => Math.max(0, Math.round(mm * 8 * k));                 // 203 dpi = 8 dots per mm
+  const ox = Number(off.x) || 0; const oy = Number(off.y) || 0;
+  const wt = labelWeight(q);
+  const price = zplText(labelPrice(q));
+  // where each detail goes, in mm on the sticker: the old roll's blank space, else a plain layout over the whole sticker
+  const L = size === 'old'
+    ? { nx: 18, ny: 14.2, nw: 36, nh: 3.4, px: 18, pw: 53, py: 13.6, ph: 5, bx: 18, by: 22.8, bw: 30, bh: 9, dx: 51, dy: 24.2, dh: 2.5 }
+    : { nx: 3, ny: 3, nw: w * 0.62, nh: Math.min(4.2, h / 6), px: 3, pw: w - 6, py: 3, ph: Math.min(5, h / 5), bx: 3, by: h * 0.42, bw: w * 0.55, bh: h * 0.3, dx: w * 0.62, dy: h * 0.48, dh: Math.min(2.7, h / 9) };
+  const code = String(q.code || '').replace(/\D/g, '') === String(q.code || '') && String(q.code || '').length === 13 && eanBits(q.code) ? 'ean' : 'c128';
+  const modules = code === 'ean' ? 95 : 11 * (Math.ceil(String(q.code || '').length / (/^\d+$/.test(q.code || '') ? 2 : 1)) + 3) + 13;
+  const bar = Math.max(1, Math.min(3, Math.floor(d(L.bw) / modules)));
+  const f = (mm) => Math.max(14, d(mm));                                 // font height in dots
+  const lines = [
+    '^XA', '^CI0', `^PW${d(W || w)}`, `^LL${d(H || h)}`, `^PO${rot === 180 ? 'I' : 'N'}`, `^LH${d(ox)},${d(oy)}`,
+    `^FO${d(L.nx)},${d(L.ny)}^A0N,${f(L.nh)},${f(L.nh)}^FB${d(L.nw)},2,0,L^FD${zplText(q.name)}^FS`,
+    wt ? `^FO${d(L.nx)},${d(L.ny) + 2 * f(L.nh) + 2}^A0N,${f(2.5)},${f(2.5)}^FDNet wt ${zplText(wt)}^FS` : '',
+    `^FO${d(L.px)},${d(L.py)}^A0N,${f(L.ph)},${f(L.ph)}^FB${d(L.pw)},1,0,R^FD${price}^FS`,
+    `^FO${d(L.bx)},${d(L.by)}^BY${bar}`,
+    code === 'ean' ? `^BEN,${d(L.bh - 2.5)},Y,N^FD${q.code.slice(0, 12)}^FS` : `^BCN,${d(L.bh - 2.5)},Y,N,N^FD${zplText(q.code)}^FS`,
+    `^FO${d(L.dx)},${d(L.dy)}^A0N,${f(L.dh)},${f(L.dh)}^FDPKD: ${dmy(q.pkd) || '__________'}^FS`,
+    `^FO${d(L.dx)},${d(L.dy) + f(L.dh) + d(1.6)}^A0N,${f(L.dh)},${f(L.dh)}^FDEXP: ${dmy(q.exp) || '__________'}^FS`,
+    `^PQ${Math.max(1, Math.min(500, Number(q.n) || 1))}`, '^XZ'];
+  return lines.filter(Boolean).join('\n');
+}
+// Zebra Browser Print listens on this computer only (http 9100, https 9101)
+const ZBP = ['http://127.0.0.1:9100', 'http://localhost:9100', 'https://localhost:9101'];
+async function zebraSend(zpl) {
+  let lastErr = null;
+  for (const base of ZBP) {
+    try {
+      const r = await fetch(`${base}/default?type=printer`, { cache: 'no-store' });
+      const txt = await r.text();
+      if (!r.ok || !txt.trim()) throw new Error('No printer chosen in Zebra Browser Print.');
+      const device = JSON.parse(txt);
+      const w = await fetch(`${base}/write`, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ device, data: zpl }) });
+      if (!w.ok) throw new Error(`The printer did not take the stickers (${w.status}).`);
+      return device.name || 'Zebra';
+    } catch (e) { lastErr = e; }
+  }
+  throw new Error(lastErr && /printer chosen|did not take/.test(lastErr.message) ? lastErr.message
+    : 'Zebra Browser Print is not running on this computer. Install it once (see the steps under the button), start it, then try again.');
+}
 function labelHtml(q, size, off = { x: 0, y: 0 }) {
   const s = App.settings;
   const wt = labelWeight(q);
@@ -1097,7 +1145,8 @@ async function labelsTab(body) {
   const draw = () => {
     body.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="grid2"><div><label>Product (scan or type, Enter)</label><input id="lfind" placeholder="Barcode or name"></div>
       <div><label>Print on</label><div class="row"><select id="lsize" style="max-width:330px">${LABEL_SIZES.map(([v, l]) => `<option value="${v}" ${v === size ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        <button class="primary" id="lprint">${ico('printer')} Print labels</button><button id="lclear">Clear list</button></div></div></div>
+        <button class="primary" id="lzebra">${ico('printer')} Print straight to the Zebra</button>
+        <button id="lprint">${ico('printer')} Print (print window)</button><button id="lclear">Clear list</button></div></div></div>
       <p class="small muted" style="margin:8px 0 0">Every box can be changed before printing. For a weighed product type the weight in the pack (250 g):
       the price for that pack is worked out from today's price per kg (you can change it). The sticker printer prints in colour; choose its paper size
       in the print window. Products without a barcode get a shop barcode that scans at the counter.</p></div>
@@ -1121,6 +1170,14 @@ async function labelsTab(body) {
         <div><label>Sticker height (mm)</label><input id="lph" inputmode="decimal" value="${esc(paper.h)}" placeholder="${labelPage(size)[1]}" style="width:110px"></div>
         <p class="small muted" style="margin:0;flex:1">If the sticker comes out the wrong way round, change "Turn the print". If your roll's stickers are
           smaller, type their size: the print is made smaller to fit. Saved on this computer.</p></div>
+      <details class="small muted" style="margin-top:10px"><summary><b>Print straight to the Zebra: set up once on this computer</b></summary>
+        <ol style="margin:6px 0 0;padding-left:18px">
+          <li>On zebra.com search "Browser Print", download <b>Zebra Browser Print for Windows</b> and install it.</li>
+          <li>Start it (the Zebra icon near the clock). Right-click the icon, <b>Settings</b>, Default Devices: choose <b>ZD220</b>.</li>
+          <li>Press <b>Print straight to the Zebra</b> here. The first time, Browser Print asks if this website may print: click <b>Yes</b>.</li>
+        </ol>
+        It prints only the sticker's details at the sticker size typed above (or the design's size), turned as chosen; no print window, no web address.
+        "Turn the print" works with Not turned and Upside down here.</details>
       <div class="row" style="margin-top:10px"><button id="ltpl">${ico('download')} New sticker design for the printing shop</button></div>
       ${queue.length ? `<h3>Preview</h3><div class="lprev ${size === 'old' ? 'lprev-old' : size === 'new' ? 'lprev-new' : ''}">${labelHtml(queue[0], size, off)}</div>
         ${size === 'old' || size === 'new' ? '<p class="small muted">The grey parts are already on the roll; only the black details are printed.</p>' : ''}` : ''}`;
@@ -1164,8 +1221,7 @@ async function labelsTab(body) {
     });
     $$('[data-x]').forEach((b) => b.addEventListener('click', () => { queue.splice(Number(b.dataset.x), 1); save(); draw(); }));
     $('#lclear').addEventListener('click', () => { queue.length = 0; save(); draw(); });
-    $('#lprint').addEventListener('click', () => submitting($('#lprint'), async () => {
-      if (!queue.length) { toast('Add products first.', true); return; }
+    const prepare = async () => {
       for (const q of queue) {
         // today's price when nothing was typed; the sticker's barcode linked to the product (a pack barcode for a fixed weight)
         try { const { item } = await api(`/products/${q.id}`); q.base = Number(item.price || 0); q.unit = item.unit;
@@ -1177,6 +1233,19 @@ async function labelsTab(body) {
         }
       }
       save();
+    };
+    $('#lzebra').addEventListener('click', () => submitting($('#lzebra'), async () => {
+      if (!queue.length) { toast('Add products first.', true); return; }
+      if (rot === 90 || rot === 270) { toast('For the Zebra choose "Not turned" or "Upside down" in Turn the print.', true); return; }
+      await prepare();
+      const zpl = queue.map((q) => labelZpl(q, size, { off: size === 'old' || size === 'new' ? off : { x: 0, y: 0 }, rot, W: Number(paper.w) || 0, H: Number(paper.h) || 0 })).join('\n');
+      const name = await zebraSend(zpl);
+      toast(`Sent to ${name}: ${queue.reduce((t, q) => t + Number(q.n || 1), 0)} stickers.`);
+      draw();
+    }));
+    $('#lprint').addEventListener('click', () => submitting($('#lprint'), async () => {
+      if (!queue.length) { toast('Add products first.', true); return; }
+      await prepare();
       // one page per sticker, the size of the sticker on the roll; the design is turned and made smaller to fit it
       const [w, h] = labelPage(size);
       const side = rot === 90 || rot === 270;
