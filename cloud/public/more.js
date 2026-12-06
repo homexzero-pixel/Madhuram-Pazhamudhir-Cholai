@@ -1061,14 +1061,14 @@ function labelHtml(q, size) {
       <div class="bl-p"><span>${q.exp ? `EXP ${esc(dmy(q.exp))}` : q.pkd ? `PKD ${esc(dmy(q.pkd))}` : esc(s.name).slice(0, 22)}</span><b>${esc(labelPrice(q))}</b></div>
       ${barcodeSvg(q.code)}<div class="bl-c">${esc(q.code)}</div></div>`;
   }
-  const addr = String(s.address || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(-1).join(', ').replace(/,(?=\S)/g, ', ');
+  const addr = String(s.address || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join(', ').replace(/,(?=\S)/g, ', ');   // the full address
   return `<div class="slabel s${size}">
     <div class="sl-top"><img class="sl-apple" src="/img/shop-logo.webp" alt=""><img class="sl-logo" src="/img/logo-full.webp" alt="${esc(s.name)}">
       <span class="sl-veg" title="Vegetarian"><i></i></span></div>
     <div class="sl-mid"><div class="sl-name">${esc(q.name)}${wt ? `<small>Net wt ${esc(wt)}</small>` : ''}</div><div class="sl-price">${esc(labelPrice(q))}</div></div>
     <div class="sl-bc"><div class="sl-code">${barcodeSvg(q.code)}<div class="sl-num">${esc(q.code)}</div></div>
       <div class="sl-dates"><div><b>PKD Date:</b> <span>${esc(dmy(q.pkd)) || '&nbsp;'}</span></div><div><b>Expiry Date:</b> <span>${esc(dmy(q.exp)) || '&nbsp;'}</span></div></div></div>
-    <div class="sl-foot">${esc(addr)}${s.phone ? ` <i>|</i> Ph: ${esc(s.phone)}` : ''}${s.fssai ? ` <i>|</i> FSSAI: ${esc(s.fssai)}` : ''}</div></div>`;
+    <div class="sl-foot"><div>${esc(addr)}</div><div>${[s.phone ? `Ph: ${esc(s.phone)}` : '', s.fssai ? `FSSAI: ${esc(s.fssai)}` : ''].filter(Boolean).join(' <i>|</i> ')}</div></div></div>`;
 }
 
 async function labelsTab(body) {
