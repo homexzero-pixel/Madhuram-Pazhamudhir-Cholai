@@ -248,6 +248,7 @@ r.post('/shop/account/email-login', wrap(async (req, res) => {
 }));
 // "Use my current location": the street address for a map point (OpenStreetMap), looked up by the shop's server
 r.get('/shop/geo', wrap(async (req, res) => ok(res, await require('../geo').reverse(req.query.lat, req.query.lng))));
+r.get('/shop/geo/search', wrap(async (req, res) => ok(res, { places: await require('../geo').search(req.query.q) })));
 r.post('/shop/account/signup', wrap(async (req, res) => {
   const id = await cust.register(req.body || {});
   cust.setCookie(res, req, await cust.newSession(id));

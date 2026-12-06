@@ -7,7 +7,7 @@
 const crypto = require('crypto');
 const db = require('./db');
 const settings = require('./settings');
-const delivery = require('./delivery');
+const rapido = require('./rapido');
 const { audit } = require('./auth');
 const sections = require('./sections');
 const stock = require('./stock');
@@ -244,19 +244,16 @@ async function placeOrder(data, ip, customer) {
     if (mode === 'delivery' && total < (paise(cfg.online_min_order) || 0)) {
       throw new UserError(`Minimum order for home delivery is ₹${cfg.online_min_order}. Add more, or choose takeaway.`);
     }
-    let charge = 0;
-    let quick = null;                                      // Shiprocket Quick: the courier price the customer accepted
+    // Home delivery by a Rapido parcel rider booked by the shop: paid online by UPI (no cash on delivery); the Rapido fee is
+    // paid by the customer to the rider, so it is not on the bill; the order keeps the estimate shown at checkout.
+    const charge = 0;
     let drop = null;
-    if (mode === 'delivery' && delivery.isQuick(cfg)) {
-      drop = await delivery.dropOf(customer.id, data);
-      if (!Number.isFinite(drop.lat) || !Number.isFinite(drop.lng)) throw new UserError('Set the delivery pin on the map, so the rider finds the house.');
-      const hash = crypto.createHash('sha1').update(lines.map(([it, qty]) => `${it.id}:${qty}:${paise(it.price)}`).sort().join('|')).digest('hex');
-      quick = await delivery.useQuote(q, { token: data.quote, customer, merch: total, hash, drop, pay: data.pay, accepted: data.accepted_total });
-      charge = quick.p.customer_paise;
-    } else if (mode === 'delivery') {
-      charge = paise(cfg.online_delivery_charge) || 0;
-      const free = paise(cfg.online_free_delivery_above) || 0;
-      if (free && total >= free) charge = 0;
+    let est = null;
+    if (mode === 'delivery') {
+      if (data.pay !== 'upi') throw new UserError('Home delivery is paid online by UPI. Cash on delivery is not available.');
+      drop = await rapido.dropOf(q, customer.id, data);
+      if (!Number.isFinite(drop.lat) || !Number.isFinite(drop.lng)) throw new UserError('Set the delivery pin on the map, so the Rapido rider finds the house.');
+      est = rapido.estimate(cfg, drop);
     }
     await q("INSERT INTO sequences (k, last) VALUES ('online', LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE last=LAST_INSERT_ID(last+1)");
     const number = `ON-${String((await q.one('SELECT LAST_INSERT_ID() n')).n).padStart(5, '0')}`;
@@ -277,13 +274,10 @@ async function placeOrder(data, ip, customer) {
       recipient = recipient || (a && a.recipient) || ''; recipientPhone = recipientPhone || (a && a.recipient_phone) || '';
     }
     if (recipientPhone && !/^[6-9]\d{9}$/.test(recipientPhone)) throw new UserError('Check the receiver\'s mobile number.');
-    const cod = data.pay === 'upi' ? null : total + charge;
-    await q(`UPDATE online_orders SET delivery_provider=?, drop_lat=?, drop_lng=?, drop_pincode=?, recipient=?, recipient_phone=?, quote_id=?, pricing=?, simulated=?,
-      pay_status=?, cod_status=?, cod_expected_paise=? WHERE id=?`, [mode === 'delivery' ? (quick ? 'quick' : 'own') : '', drop ? drop.lat : null, drop ? drop.lng : null,
-      drop ? drop.pincode : '', mode === 'delivery' ? recipient || name : '', mode === 'delivery' ? recipientPhone || phone : '', quick ? quick.z.id : null,
-      quick ? delivery.snapshot(quick.z, quick.p) : null, quick && quick.z.simulated ? 1 : 0, data.pay === 'upi' ? 'awaiting' : 'cod', cod === null ? '' : 'expected', cod, o.insertId]);
-    if (quick) await q('UPDATE delivery_quotes SET order_id=? WHERE id=?', [o.insertId, quick.z.id]);
-    await delivery.event(q, o.insertId, 'placed', { source: 'customer', reason: `${mode === 'delivery' ? 'Home delivery' : 'Takeaway'}, ${data.pay === 'upi' ? 'UPI' : 'cash'}` });
+    if (mode === 'delivery') {
+      await q('UPDATE online_orders SET drop_lat=?, drop_lng=?, drop_pincode=?, recipient=?, recipient_phone=?, rapido_km=?, rapido_fee=? WHERE id=?',
+        [drop.lat, drop.lng, drop.pincode, recipient || name, recipientPhone || phone, est.km, est.fee, o.insertId]);
+    }
     for (const [it, qty] of lines) {
       await q('INSERT INTO online_order_lines (order_id, item_id, name, name_ta, unit, qty, price) VALUES (?,?,?,?,?,?,?)',
         [o.insertId, it.id, it.name, it.name_ta, it.unit, qtyDb(qty), it.price]);
@@ -347,7 +341,7 @@ const publicOrder = async (token, viewer = null) => {
     cod_due: o.status === 'done' ? null : o.cod_due || null, invoice: mine && o.status === 'done' && !!o.sale_id,
     can_cancel: mine && ['new', 'accepted'].includes(o.status) && !o.sale_id,
     shop: { name: cfg.name, phone: cfg.phone, upi_id: settings.upiId(cfg) } };
-  if (mine && o.mode === 'delivery') out.delivery = await delivery.forCustomer(o);
+  if (o.mode === 'delivery' && o.rapido_fee !== null) out.rapido = { km: o.rapido_km, fee: o.rapido_fee };
   if (mine) Object.assign(out, { name: o.name, address: o.address, pay_pref: o.pay_pref, pay_ref: o.pay_ref || '', notes: o.notes,
     sub_pref: o.sub_pref, sub_label: SUB_PREF[o.sub_pref] || SUB_PREF.call, drop_note: o.drop_note });
   else Object.assign(out, { name: String(o.name || '').split(' ')[0], pay_pref: o.pay_pref, pay_ref: '' });
@@ -360,11 +354,10 @@ async function setPayRef(token, ref, customer) {
   if (!/^[0-9a-f]{32}$/.test(token || '')) throw new UserError('Order not found.', 404);
   const clean = String(ref || '').replace(/[^0-9A-Za-z]/g, '').slice(0, 40);
   if (clean.length < 6) throw new UserError('Please type the UPI transaction number (UTR) from your payment app.');
-  const r = await db.query(`UPDATE online_orders SET pay_ref=?, pay_pref='upi', pay_status=IF(pay_status='verified', 'verified', 'claimed'),
-    cod_status='', cod_expected_paise=NULL WHERE token=? AND customer_id=? AND status NOT IN ('cancelled','done')`, [clean, token, customer.id]);
+  const r = await db.query("UPDATE online_orders SET pay_ref=?, pay_pref='upi' WHERE token=? AND customer_id=? AND status NOT IN ('cancelled','done')",
+    [clean, token, customer.id]);
   if (!r.affectedRows) throw new UserError('Order not found.', 404);
-  const o = await db.one('SELECT id FROM online_orders WHERE token=?', [token]);
-  await delivery.note(o.id, 'payment_claimed', { source: 'customer', reason: `UPI ref ${clean}` });
+
 }
 
 async function staffList(tab = 'open') {
@@ -373,7 +366,7 @@ async function staffList(tab = 'open') {
     cancelled: "o.status='cancelled' ORDER BY o.updated_at DESC LIMIT 50" }[tab] || "1=1 ORDER BY o.id DESC LIMIT 100";
   const cfg = await settings.load();
   const rows = await db.query(`SELECT o.id, o.number, o.name, o.phone, o.mode, o.slot, o.status, o.est_items, o.delivery_charge, o.created_at, o.sale_id,
-    o.agent_name, o.pay_pref, o.pay_ref, o.delivery_provider, o.delivery_state, o.pay_status, x.bill_no, x.total bill_total,
+    o.agent_name, o.pay_pref, o.pay_ref, o.rapido_km, o.rapido_fee, x.bill_no, x.total bill_total,
     (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.sale_id=o.sale_id AND p.method='cod') cod,
     (SELECT COUNT(*) FROM online_order_lines WHERE order_id=o.id) items FROM online_orders o LEFT JOIN sales x ON x.id=o.sale_id WHERE ${where}`);
   return rows.map((r) => ({ ...r, slot_label: slotLabel(r.slot, cfg), status_label: STATUS[r.status] }));

@@ -131,7 +131,7 @@ test('online order: closed, place, stock held, accept, invoice at packing, dispa
   const slotsClosed = (await customer.get('/api/shop/items')).data;
   assert.equal(slotsClosed.closed, true);
   await owner.post('/api/settings', { online_enabled: '1', online_open: '00:00', online_close: '23:59', online_lead_minutes: '30',
-    online_min_order: '100', online_delivery_charge: '30', online_free_delivery_above: '500' });
+    online_min_order: '100' });
   require('../src/settings').reset();
   const info = (await customer.get('/api/shop/info')).data;
   const slot = info.slots[0].slots[0].v;
@@ -141,7 +141,10 @@ test('online order: closed, place, stock held, accept, invoice at packing, dispa
   const items = (await customer.get('/api/shop/items?q=ponni')).data.items;
   assert.equal(items[0].available, '21');
   const place = (o) => customer.post('/api/shop/order', { name: 'Meena', phone: '+91 98765 43210', mode: 'delivery', address: '4, Temple Street, near school',
-    slot, lines: [{ id: rice.id, qty: 2 }, { id: apple.id, qty: '0.5' }], ...o });
+    slot, pay: 'upi', lat: 13.03, lng: 80.19, pincode: '600032', lines: [{ id: rice.id, qty: 2 }, { id: apple.id, qty: '0.5' }], ...o });
+  // home delivery: paid online by UPI (no cash on delivery), and a map pin for the Rapido rider
+  assert.match((await place({ pay: 'cash' })).data.error, /UPI/);
+  assert.match((await place({ lat: '', lng: '' })).data.error, /pin/);
   assert.match((await place({ lines: [{ id: rice.id, qty: 50 }] })).data.error, /Only 21/);
   assert.match((await place({ slot: '2001-01-01T10:00' })).data.error, /time slot/);
   assert.match((await place({ address: 'x' })).data.error, /address/);
@@ -149,7 +152,8 @@ test('online order: closed, place, stock held, accept, invoice at packing, dispa
   assert.equal(r.data.ok, true, JSON.stringify(r.data));
   assert.equal(r.data.number, 'ON-00001');
   const track = (await customer.get(`/api/shop/track/${r.data.token}`)).data.order;
-  assert.deepEqual([track.est_items, track.delivery_charge, track.est_total], ['245.00', '30.00', '275.00']);
+  assert.deepEqual([track.est_items, track.delivery_charge, track.est_total], ['245.00', '0.00', '245.00']);
+  assert.equal(track.rapido.fee, '65.00');                      // under 3 km from the shop: the minimum Rapido fare
   assert.equal((await customer.get('/api/shop/items?q=ponni')).data.items[0].available, '19');      // held for the order
 
   assert.equal((await cashier.get('/api/orders/badge')).data.new, 1);
@@ -163,14 +167,10 @@ test('online order: closed, place, stock held, accept, invoice at packing, dispa
 
   const b = (await cashier.post(`/api/orders/${order.id}/bill`)).data.bill;
   assert.equal(b.lines.length, 2);
-  assert.equal(b.delivery.rate, '30.00');
-  // a tampered delivery charge is refused
-  const lines = [...b.lines, { id: b.delivery.id, qty: '1', rate: '1.00', delivery: true }];
-  assert.match((await cashier.post('/api/checkout', { uuid: uuid(), counter: 'Counter 1', order_id: b.order_id, customer: b.customer, lines,
-    payments: [{ method: 'upi', amount: '246' }] })).data.error, /delivery charge/);
-  lines[2].rate = b.delivery.rate;
+  assert.ok(!b.delivery);                          // the Rapido fee is paid to the rider, not on the shop's bill
+  const lines = [...b.lines];
   const sale = await cashier.post('/api/checkout', { uuid: uuid(), counter: 'Counter 1', order_id: b.order_id, customer: b.customer, lines,
-    payments: [{ method: 'upi', amount: '275' }] });
+    payments: [{ method: 'upi', amount: '245' }] });
   assert.equal(sale.data.ok, true, JSON.stringify(sale.data));
   // invoiced and packed: the GST bill exists, the goods are still reserved and still counted in the shop's stock
   const packed = (await customer.get(`/api/shop/track/${r.data.token}`)).data.order;
@@ -196,7 +196,7 @@ test('online order: closed, place, stock held, accept, invoice at packing, dispa
   assert.deepEqual([seen.mine, seen.name, seen.address, seen.status], [false, 'Meena', undefined, 'out']);
   // Process completed: the confirmation shows the bill and the items; then stock leaves, the reservation goes, the invoice opens
   const pv = (await cashier.get(`/api/orders/${order.id}/complete`)).data.preview;
-  assert.deepEqual([pv.bill_no, pv.total, pv.cod, pv.lines.length], [sale.data.bill.bill_no, '275.00', '0.00', 2]);
+  assert.deepEqual([pv.bill_no, pv.total, pv.cod, pv.lines.length], [sale.data.bill.bill_no, '245.00', '0.00', 2]);
   const fin = await cashier.post(`/api/orders/${order.id}/complete`, { counter: 'Counter 1' });
   assert.equal(fin.data.ok, true, JSON.stringify(fin.data));
   assert.match(fin.data.whatsapp.text, /complete/);
@@ -215,9 +215,9 @@ test('online order: closed, place, stock held, accept, invoice at packing, dispa
 test('reports, GST, CSV, owner tools and day summary', async () => {
   const s = (await owner.get('/api/reports')).data.summary;
   assert.equal(s.bills, 3);
-  assert.equal(s.sales, '713.27');               // 150 + 288.27 + 275
+  assert.equal(s.sales, '683.27');               // 150 + 288.27 + 245
   assert.equal(s.returns, '138.27');
-  assert.equal(s.net, '575.00');
+  assert.equal(s.net, '545.00');
   assert.equal(s.credit, '150.00');
   for (const name of ['daily', 'items', 'categories', 'hours', 'staff', 'gst', 'hsn', 'bills', 'returns', 'purchases', 'wastage', 'shifts', 'stock',
     'expiry', 'deadstock', 'credit', 'suppliers']) {
@@ -245,7 +245,7 @@ test('reports, GST, CSV, owner tools and day summary', async () => {
   const lw2 = (await owner.get('/api/owner/losswatch')).data.rows.find((x) => x.name === 'Priya');
   assert.ok(lw2.flags.some((f) => /2 bills cancelled/.test(f)), JSON.stringify(lw2));
   const day = (await owner.get('/api/owner/day')).data.text;
-  assert.match(day, /Net sales: \*₹575.00\*/);
+  assert.match(day, /Net sales: \*₹545.00\*/);
   assert.match(day, /Priya: 2 bills cancelled/);
 });
 
@@ -525,7 +525,7 @@ test('customer profile: email, new mobile number, saved addresses, referral rewa
   assert.equal(up.data.me.phone, '9000000033');
   // saved addresses: the first is the default, another can be made the default
   assert.match((await b.post('/api/shop/account/addresses', { address: 'short' })).data.error, /full address/);
-  const home = await b.post('/api/shop/account/addresses', { label: 'Home', address: '12 North Street, Anna Nagar', landmark: 'near the temple', pincode: '625020' });
+  const home = await b.post('/api/shop/account/addresses', { label: 'Home', address: '12 North Street, Anna Nagar', landmark: 'near the temple', pincode: '625020', lat: 13.02, lng: 80.18 });
   assert.equal(home.data.addresses[0].is_default, true);
   const work = await b.post('/api/shop/account/addresses', { label: 'Work', address: '5 Bank Road, Town Hall area', make_default: true });
   assert.equal(work.data.addresses.find((x) => x.is_default).label, 'Work');

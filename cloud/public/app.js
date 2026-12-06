@@ -401,7 +401,7 @@ function pickCounter(after) {
 // ------------------------------------------------------------------ frame, menu and routing
 // [route, label, permission, icon, group]
 const MENU = [
-  ['bill', 'Billing', 'bill', 'bill', 'Sales'], ['orders', 'Online orders', 'orders', 'bag', 'Sales'], ['delivery', 'Delivery', 'orders', 'scooter', 'Sales'], ['bills', 'Bills', 'bill', 'file', 'Sales'],
+  ['bill', 'Billing', 'bill', 'bill', 'Sales'], ['orders', 'Online orders', 'orders', 'bag', 'Sales'], ['bills', 'Bills', 'bill', 'file', 'Sales'],
   ['returns', 'Returns', 'bill', 'undo', 'Sales'], ['cash', 'Cash closing', 'cash', 'wallet', 'Sales'],
   ['products', 'Products & stock', 'stock_view', 'box', 'Stock'], ['lowstock', 'Low stock', 'stock_view', 'alert', 'Stock'],
   ['customers', 'Customers', 'customers', 'users', 'People'], ['staff', 'Staff', 'users', 'user', 'People'],
@@ -1364,7 +1364,12 @@ App.views.settings = async (main) => {
         ${f('online_area', 'Delivery area', 'placeholder="Within 3 km of the shop"')}</div>
       <div class="grid3">${f('online_open', 'Orders from (time)', 'type="time"')}${f('online_close', 'Orders until (time)', 'type="time"')}${f('online_slot_minutes', 'Slot length (minutes)')}</div>
       <div class="grid3">${f('online_lead_minutes', 'First slot after (minutes)')}${f('online_days_ahead', 'Days ahead customers can choose')}${f('online_min_order', 'Minimum order for delivery ₹')}</div>
-      <div class="grid3">${f('online_delivery_charge', 'Delivery charge ₹')}${f('online_free_delivery_above', 'Free delivery above ₹ (0 = never)')}<div></div></div>
+      <h3 style="margin:18px 0 4px">Home delivery by Rapido: the estimate shown to customers</h3>
+      <p class="small muted" style="margin:0 0 8px">The shop books a Rapido parcel rider for each delivery order; the customer pays the Rapido fee to the rider.
+        Customers see an estimate: the minimum fare up to the first km, then the rate for every km more (road distance is taken as 1.3 × the straight line).
+        Home delivery is paid online by UPI (no cash on delivery).</p>
+      <div class="grid3">${f('rapido_min_fare', 'Minimum fare ₹')}${f('rapido_min_km', 'Minimum fare covers (km)')}${f('rapido_per_km', '₹ per km after that')}</div>
+      <div class="grid3">${f('rapido_max_kg', 'Up to (kg)')}${f('shop_lat', 'Shop on the map: latitude')}${f('shop_lng', 'Shop on the map: longitude')}</div>
       ${secs.length ? `<h3 style="margin:18px 0 4px">Always in stock online (no stock count needed)</h3>
       <p class="small muted" style="margin:0 0 8px">Products in these sections always show on the customers' site and can be ordered, even when no stock is entered
         (the shop has them every day). Products in other sections show only while they have stock.</p>

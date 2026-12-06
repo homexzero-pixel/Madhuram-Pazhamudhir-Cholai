@@ -189,20 +189,24 @@ function cartSums() {
   }
   return { n, total, saved: mrp - total };
 }
-// Home delivery by Shiprocket Quick: the delivery charge is a live price for this basket and address (one amount: the courier's
-// price and the shop's fee together), shown before the order is placed. Otherwise the shop's own flat charge.
-const QUICK = () => !!(S.info && S.info.shop.delivery_provider === 'quick');
-function freeAbove() {
+// Home delivery: the shop books a Rapido parcel rider; the customer pays the Rapido fee to the rider on delivery (it is not on
+// the shop's bill). The basket shows an estimate of that fee from the distance to the delivery pin and the shop's rates.
+const freeAbove = () => 0;
+const flatCharge = () => null;
+const deliveryCharge = () => 0;
+function rapidoEst(pin) {
   const s = S.info.shop;
-  return QUICK() ? (s.free_delivery_on === '1' ? paise(s.free_delivery_above) : 0) : paise(s.online_free_delivery_above);
+  const a = { lat: Number(s.shop_lat), lng: Number(s.shop_lng) };
+  const b = { lat: Number(pin.lat), lng: Number(pin.lng) };
+  if (![a.lat, a.lng, b.lat, b.lng].every(Number.isFinite)) return null;
+  const r = (x) => (x * Math.PI) / 180;
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+  const km = Math.round(2 * 6371 * Math.asin(Math.sqrt(h)) * 1.3 * 10) / 10;
+  const fee = Math.ceil(((Number(s.rapido_min_fare) || 0) + Math.max(0, km - (Number(s.rapido_min_km) || 0)) * (Number(s.rapido_per_km) || 0)) / 5) * 5;
+  return { km, fee, maxKg: Number(s.rapido_max_kg) || 20 };
 }
-const flatCharge = () => (QUICK() ? null : paise(S.info.shop.online_delivery_charge));
-function deliveryCharge(total) {
-  if (S.mode !== 'delivery') return 0;
-  if (QUICK()) return S.dq && S.dq.data && S.dq.data.available ? paise(S.dq.data.delivery_charge) : 0;
-  const free = freeAbove();
-  return free && total >= free ? 0 : flatCharge();
-}
+// about how heavy the basket is (loose items by their weight, packets about 250 g each), for the Rapido 20 kg limit
+const basketKg = () => Object.entries(S.cart).reduce((t, [id, q]) => { const it = S.items.get(Number(id)); return t + (it ? (it.unit === 'kg' ? Number(q) : Number(q) * 0.25) : 0); }, 0);
 function setQty(it, q) {
   q = +Math.max(0, q).toFixed(3);
   if (q > Number(it.available)) { q = Number(it.available); toast(`Only ${fmtQ(q, it)}${it.unit === 'kg' ? '' : ' left'} available now`); }
@@ -376,7 +380,7 @@ function modeSheet() {
   const free = freeAbove();
   const opt = (m, art, title, sub) => `<button class="opt ${S.mode === m ? 'on' : ''}" data-m="${m}"><img src="${FE(art)}" alt=""><span><b>${title}</b><span>${sub}</span></span><i class="rad"></i></button>`;
   const c = sheet(`<h2>How would you like your order?</h2>
-    ${s.online_delivery === '1' ? opt('delivery', 'motor-scooter', 'Home delivery', `${s.online_area ? `${esc(s.online_area)}. ` : ''}${dc === null ? 'Delivery charge by distance, shown before you order' : dc ? `Delivery ${rs(dc)}` : 'Free delivery'}${dc !== 0 && free ? `, free above ${rs(free)}` : ''}.`) : ''}
+    ${s.online_delivery === '1' ? opt('delivery', 'motor-scooter', 'Home delivery', `${s.online_area ? `${esc(s.online_area)}. ` : ''}${dc === null ? 'By a Rapido rider: pay the Rapido fee to the rider (estimate shown before you order)' : dc ? `Delivery ${rs(dc)}` : 'Free delivery'}${dc && free ? `, free above ${rs(free)}` : ''}.`) : ''}
     ${s.online_pickup === '1' ? opt('pickup', 'shopping-bags', 'Takeaway', `Collect at the counter${s.address ? `: ${esc(s.address)}` : ''}. No queue.`) : ''}
     ${first ? `<p class="small mut">Earliest time: ${esc(S.info.slots[0].label)}, ${esc(first.l)}</p>` : ''}`);
   $$('[data-m]', c).forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.m); closeSheet(); }));
@@ -839,7 +843,7 @@ async function detailView(id) {
       ${W.length > 1 ? `<div class="wchips" role="group" aria-label="Choose the weight">${W.map((w) => `<button type="button" data-w="${w}" class="${q === w ? 'on' : ''}" aria-pressed="${q === w}">
         <b>${fmtQ(w, it)}</b><span>${rs(lineP(it, w))}</span></button>`).join('')}</div>` : ''}
       <div class="det-dl">${ico('clock')}<span><b>${S.mode === 'delivery' ? 'Delivery' : 'Pickup'} ${ns ? `${esc(ns.day.toLowerCase())}, ${esc(ns.time)}` : 'when the shop opens'}</b>
-        <small>${S.mode === 'delivery' ? (dc !== 0 ? (free ? `Free delivery above ${rs(free)}` : dc === null ? 'Delivery charge shown at checkout' : `Delivery ${rs(dc)}`) : 'Free delivery') : `Collect at the counter${s.address ? ` · ${esc(s.address)}` : ''}`}</small></span></div>
+        <small>${S.mode === 'delivery' ? (dc === null ? 'Rapido delivery: fee estimate in the basket' : dc ? `Delivery ${rs(dc)}` : 'Free delivery') : `Collect at the counter${s.address ? ` · ${esc(s.address)}` : ''}`}</small></span></div>
       <p class="det-desc">${esc(detailText(it))}</p>
       <dl class="det-attr">${attrs.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       <div class="det-bar" id="detBar"></div>
@@ -986,7 +990,7 @@ function addressSheet(a = {}, onSaved = () => {}) {
     <div class="field"><label>House / flat number, street and area</label><textarea name="address" rows="3" required>${esc(a.address || '')}</textarea>${locBtn('locA')}</div>
     <input type="hidden" name="lat" value="${a.lat ?? ''}"><input type="hidden" name="lng" value="${a.lng ?? ''}">
     <div class="row-line pin-row">${ico('pin')}<span class="rl-t"><b id="pinTxt">${a.lat !== null && a.lat !== undefined && a.lat !== '' ? 'Map pin set' : 'No map pin yet'}</b>
-      <small>${QUICK() ? 'Needed for home delivery: the rider goes to this pin.' : 'Helps the delivery person find the house.'}</small></span>
+      <small>Needed for home delivery: the Rapido rider goes to this pin.</small></span>
       <button type="button" class="link" id="pinA">${a.lat !== null && a.lat !== undefined && a.lat !== '' ? 'Move pin' : 'Set pin'}</button></div>
     <div class="field"><label>Landmark (optional)</label><input name="landmark" value="${esc(a.landmark || '')}" placeholder="Near the temple, opposite the school…"></div>
     <div class="field"><label>PIN code (optional)</label><input name="pincode" inputmode="numeric" maxlength="6" value="${esc(a.pincode || '')}"></div>
@@ -1018,7 +1022,7 @@ function addressSheet(a = {}, onSaved = () => {}) {
     e.preventDefault();
     const f = e.target;
     try {
-      if (QUICK() && !f.lat.value) throw new Error('Set the map pin for this address (Set pin), so the rider finds the house.');
+      if (!f.lat.value) throw new Error('Set the map pin for this address (Set pin), so the Rapido rider finds the house.');
       const r = await post('/account/addresses', { id: a.id, label: f.label.value, address: f.address.value, landmark: f.landmark.value, pincode: f.pincode.value, make_default: f.make_default.checked,
         lat: f.lat.value, lng: f.lng.value, recipient: f.recipient.value, recipient_phone: f.recipient_phone.value });
       S.addresses = r.addresses;
@@ -1084,15 +1088,13 @@ async function cartView() {
   if (!addrs.some((a) => a.id === S.addrId)) S.addrId = (addrs.find((a) => a.is_default) || addrs[0] || {}).id || 0;
   const sel = addrs.find((a) => a.id === S.addrId);
   const c = cartSums();
-  // Shiprocket Quick: a live price for this basket, address pin and payment; asked again when any of them changes or it expires
-  const qk = QUICK() && S.mode === 'delivery' && !!S.me;
+  // home delivery: the delivery pin, the estimated Rapido fee for it, and payment online by UPI only (no cash on delivery)
+  const rp = S.mode === 'delivery' && !!S.me;
   const hasPin = (a) => a && a.lat !== null && a.lat !== undefined && a.lat !== '';
-  const qkDrop = !qk ? null : sel ? (hasPin(sel) ? { address_id: sel.id } : null) : S.pin ? { lat: S.pin.lat, lng: S.pin.lng, pincode: S.pin.pincode || '' } : null;
-  const qkKey = qk ? JSON.stringify([qkDrop, Object.entries(S.cart).sort(), S.pay]) : '';
-  const expMs = (d) => (d && d.expires_at ? new Date(`${d.expires_at.replace(' ', 'T')}+05:30`).getTime() : 0);
-  if (qk && S.dq && (S.dq.key !== qkKey || (S.dq.data.available && expMs(S.dq.data) < Date.now()))) S.dq = null;
-  const dq = qk ? S.dq : null;
-  const dc = deliveryCharge(c.total);
+  const pin = !rp ? null : sel ? (hasPin(sel) ? sel : null) : S.pin || null;
+  const est = pin ? rapidoEst(pin) : null;
+  if (S.mode === 'delivery' && S.pay !== 'upi') { S.pay = 'upi'; LS.set('mpc_pay', 'upi'); }
+  const dc = 0;
   const minOrder = paise(s.online_min_order);
   const days = S.info.slots || [];
   const all = days.flatMap((d) => d.slots.map((x) => x.v));
@@ -1101,14 +1103,14 @@ async function cartView() {
   const earn = s.loyalty_enabled === '1' ? Math.floor(Math.floor(c.total / 10000) * per) : 0;
   const short = S.me && S.mode === 'delivery' && c.total < minOrder ? minOrder - c.total : 0;   // below the delivery minimum
   const placeLabel = !S.me ? 'Log in to order' : short ? `Add ${rs(short)} more for delivery` : 'Place Order';
-  const closed = s.online_enabled !== '1' || !!short || !S.slot || (qk && !(dq && dq.data.available));
+  const closed = s.online_enabled !== '1' || !!short || !S.slot || (rp && !pin);
   const free = freeAbove();
-  const qkLine = !qk ? '' : !qkDrop ? `<div class="qk-note">${ico('pin')}<span>Set the delivery pin on the map, so the rider finds your house.</span>
-      <button type="button" class="btn-o sm" id="setPin">${sel ? 'Set pin' : 'Set pin'}</button></div>`
-    : !dq ? `<div class="qk-note wait">${ico('scooter')}<span>Checking the delivery charge for this address…</span></div>`
-      : dq.data.available ? `<div class="qk-note ok">${ico('scooter')}<span><b>Delivery charge ${paise(dq.data.delivery_charge) ? rs(paise(dq.data.delivery_charge)) : 'FREE'}</b>${dq.data.eta ? ` · arrives in about ${esc(dq.data.eta)}` : ''}
-          ${dq.data.free ? '<br><b class="okc">Free delivery applied</b>' : dq.data.need_more ? `<br>Add <b>${rs(paise(dq.data.need_more))}</b> more for free delivery` : ''}${dq.data.test ? '<br><small>(test price)</small>' : ''}</span></div>`
-        : `<div class="qk-note bad">${ico('alert')}<span>${esc(dq.data.message)}</span>${s.online_pickup === '1' ? '<button type="button" class="btn-o sm" data-mode="pickup">Takeaway</button>' : ''}</div>`;
+  const heavy = est && basketKg() > est.maxKg;
+  const qkLine = !rp ? '' : !pin ? `<div class="qk-note">${ico('pin')}<span>Set the delivery pin on the map, so the Rapido rider finds your house.</span>
+      <button type="button" class="btn-o sm" id="setPin">Set pin</button></div>`
+    : `<div class="qk-note ok">${ico('scooter')}<span><b>Delivery by Rapido</b> · about ${est ? est.km : '?'} km<br>
+        Estimated Rapido fee <b>${est ? rs(est.fee * 100) : '–'}</b>: pay it to the Rapido rider on delivery. It may vary a little.
+        ${heavy ? `<br><b class="bad">Your basket may be over ${est.maxKg} kg: the shop will call you about delivery.</b>` : `<br><small>For baskets up to ${est ? est.maxKg : 20} kg.</small>`}</span></div>`;
   const both = s.online_delivery === '1' && s.online_pickup === '1';
   const where = S.mode === 'delivery'
     ? (!S.me ? '<p class="small mut" style="margin:0 0 8px">Log in to choose your delivery address.</p>'
@@ -1141,10 +1143,10 @@ async function cartView() {
       class="${S.drop.includes(d) ? 'on' : ''}" aria-pressed="${S.drop.includes(d)}">${esc(d)}</button>`).join('')}</div></div>` : ''}
     <div class="box"><h3>How will you pay?</h3>
       <div class="paych" role="radiogroup" aria-label="Payment">
-      <label class="pch pch-cash ${S.pay === 'cash' ? 'on' : ''}"><input type="radio" name="pay" value="cash" ${S.pay === 'cash' ? 'checked' : ''}><span class="pci">${ico('cash')}</span>
-        <b>${S.mode === 'delivery' ? 'Cash on delivery' : 'Pay at pickup'}</b><span>Cash or UPI when you ${S.mode === 'delivery' ? 'receive the order' : 'collect it'}</span><i class="pck">${ico('check')}</i></label>
+      ${S.mode === 'delivery' ? '' : `<label class="pch pch-cash ${S.pay === 'cash' ? 'on' : ''}"><input type="radio" name="pay" value="cash" ${S.pay === 'cash' ? 'checked' : ''}><span class="pci">${ico('cash')}</span>
+        <b>Pay at pickup</b><span>Cash or UPI when you collect it</span><i class="pck">${ico('check')}</i></label>`}
       <label class="pch pch-upi ${S.pay === 'upi' ? 'on' : ''}"><input type="radio" name="pay" value="upi" ${S.pay === 'upi' ? 'checked' : ''}><span class="pci">${ico('qr')}</span>
-        <b>Pay online by UPI</b><span>GPay, PhonePe, Paytm${s.upi_id ? ` · ${esc(s.upi_id)}` : ''}</span><i class="pck">${ico('check')}</i></label></div>
+        <b>Pay online by UPI</b><span>GPay, PhonePe, Paytm${s.upi_id ? ` · ${esc(s.upi_id)}` : ''}${S.mode === 'delivery' ? '<br>Home delivery is paid online: no cash on delivery' : ''}</span><i class="pck">${ico('check')}</i></label></div>
       <div class="upi-pre" id="upiPre" ${S.pay === 'upi' ? '' : 'hidden'}>
         ${S.info.upi_qr ? `<img class="qr" src="${esc(S.info.upi_qr)}" alt="The shop's UPI QR code" loading="lazy">` : ''}
         <div>${s.upi_id ? `<div class="upi-id">UPI ID: <b>${esc(s.upi_id)}</b> <button class="link" id="copyUpi2" type="button">${ico('copy')}Copy</button></div>` : ''}
@@ -1158,7 +1160,7 @@ async function cartView() {
     </div><div class="side">
     <div class="box"><h3>Bill details</h3>
       <div class="bill-row"><span>Items total</span><span>${rs(c.total)}</span></div>
-      ${S.mode === 'delivery' ? `<div class="bill-row"><span>Delivery charge</span><span>${qk && !(dq && dq.data.available) ? '–' : dc ? rs(dc) : '<b class="okc">FREE</b>'}</span></div>` : ''}
+      ${S.mode === 'delivery' ? `<div class="bill-row mut"><span>Rapido delivery fee (pay the rider)</span><span>${est ? `about ${rs(est.fee * 100)}` : '–'}</span></div>` : ''}
       <div class="bill-row total"><span>To pay (approx.)</span><span>${rs(c.total + dc)}</span></div>
       ${c.saved > 0 ? `<div class="save-strip">You save ${rs(c.saved)} on this order</div>` : ''}
       ${earn > 0 ? `<p class="small okc" style="margin:10px 0 0">You earn about ${earn} loyalty point${earn === 1 ? '' : 's'}${S.me && Number(S.me.points) ? ` (you have ${Number(S.me.points)})` : ''}.</p>` : ''}
@@ -1175,16 +1177,6 @@ async function cartView() {
     if (sel) addressSheet(sel, () => cartView());
     else pinSheet(S.pin, (g) => { S.pin = g; if (!(S.typedAddr || '').trim() && g.address) S.typedAddr = `House no. , ${g.address}${g.pincode ? ` - ${g.pincode}` : ''}`; closeSheet(); cartView(); });
   });
-  // ask the courier's price after the page is drawn; draw again with it (and again when it expires)
-  if (qk && qkDrop && !dq && S.dqBusy !== qkKey) {
-    S.dqBusy = qkKey;
-    post('/delivery/quote', { ...qkDrop, pay: S.pay, lines: Object.entries(S.cart).map(([id, q]) => ({ id: Number(id), qty: String(q) })) })
-      .then((d) => { S.dq = { key: qkKey, data: d }; })
-      .catch((ex) => { S.dq = { key: qkKey, data: { available: false, kind: 'unavailable', message: ex.message } }; })
-      .finally(() => { S.dqBusy = ''; if (S.page === 'cart') cartView(); });
-  }
-  clearTimeout(S.dqTimer);
-  if (dq && dq.data.available) S.dqTimer = setTimeout(() => { if (S.page === 'cart') cartView(); }, Math.max(5000, expMs(dq.data) - Date.now() + 500));
   if ($('#locC')) $('#locC').addEventListener('click', async (e) => {
     const t = $('#addrText');
     try {
@@ -1193,7 +1185,7 @@ async function cartView() {
       S.typedAddr = t.value;
       S.pin = { lat: g.lat, lng: g.lng, pincode: g.pincode || '' };
       toast('Location added. Please add your house or flat number.');
-      if (QUICK()) cartView(); else t.focus();
+      cartView();
     } catch (ex) { if ($('#oerr')) $('#oerr').innerHTML = `<div class="err">${esc(ex.message)}</div>`; else toast(ex.message); }
   });
   $$('[name=sub]').forEach((r) => r.addEventListener('change', () => { S.sub = r.value; LS.set('mpc_sub', S.sub); $$('.pref label').forEach((l) => l.classList.toggle('on', $('input', l).checked)); }));
@@ -1225,9 +1217,9 @@ async function placeOrder() {
   const lines = Object.entries(S.cart).map(([id, q]) => ({ id: Number(id), qty: String(q) }));
   const body = { mode: S.mode, slot: S.slot, name: S.me.name, address: typed, address_id: S.mode === 'delivery' ? S.addrId || 0 : 0,
     notes: S.note, pay: S.pay, website: ($('#hpF') || {}).value || '', lines, sub_pref: S.sub, drop_note: S.mode === 'delivery' ? S.drop.join('; ') : '' };
-  if (QUICK() && S.mode === 'delivery') {             // the delivery price the customer sees on this page, and the pin
-    if (!S.dq || !S.dq.data.available) { fail('Please wait for the delivery charge, or choose takeaway.'); return; }
-    Object.assign(body, { quote: S.dq.data.quote, accepted_total: S.dq.data.total });
+  if (S.mode === 'delivery') {                          // home delivery: online by UPI, and the pin for the Rapido rider
+    body.pay = 'upi';
+    if (!S.addrId && !S.pin) { fail('Set the delivery pin on the map, so the Rapido rider finds your house.'); return; }
     if (!S.addrId && S.pin) Object.assign(body, { lat: S.pin.lat, lng: S.pin.lng, pincode: S.pin.pincode || '' });
   }
   const btns = $$('[data-place]');
@@ -1236,9 +1228,7 @@ async function placeOrder() {
     const r = await fetch('/api/shop/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json();
     if (r.status === 401) { S.me = null; S.after = '#cart'; location.hash = '#login'; return; }
-    if (r.status === 409) {                         // something sold out, or the delivery price changed: show the basket as it is now
-      if (d.requote) S.dq = null;
-      else if (d.total && S.dq && S.dq.data) Object.assign(S.dq.data, { total: d.total, delivery_charge: d.delivery_charge });
+    if (r.status === 409) {                         // something sold out a moment ago: show the basket as it is now
       toast(d.error);
       S.cartChecked = 0;
       await cartView();
@@ -1329,7 +1319,7 @@ async function trackView(token, quiet = false) {
     }
   };
   if (quiet && (S.page !== 'track' || location.hash !== `#o=${token}`)) return;
-  const sig = `${token}|${JSON.stringify([o.status, o.status_label, o.steps, o.agent, o.bill_no, o.bill_total, o.pay_ref, o.cod_due, o.can_cancel, o.invoice, o.delivery,
+  const sig = `${token}|${JSON.stringify([o.status, o.status_label, o.steps, o.agent, o.bill_no, o.bill_total, o.pay_ref, o.cod_due, o.can_cancel, o.invoice, o.rapido,
     o.lines.map((l) => [l.qty, l.note])])}`;
   if (quiet && S.trackSig === sig) { again(); return; }
   if (quiet && S.trackStatus && S.trackStatus !== `${token}|${o.status}`) { toast(`Order ${o.number}: ${o.status_label}`); if (!OPEN.includes(o.status)) loadActive(); }
@@ -1349,15 +1339,9 @@ async function trackView(token, quiet = false) {
         <div style="display:flex;gap:8px"><input name="ref" inputmode="text" placeholder="e.g. 431256789012" required><button class="btn-g sm">Send</button></div></form>`}
       <p class="small mut">Weighed items are billed at the exact weight; the shop settles any small difference.</p></div>` : '';
   const steps = (o.steps || []).map((st) => `<li class="${st.done ? 'done' : ''} ${st.current ? 'now' : ''}"><b>${esc(st.label)}</b>${st.at && st.done ? `<span>${esc(when(st.at))}</span>` : st.current ? '<span>In progress</span>' : ''}</li>`).join('');
-  const dv = o.delivery && o.delivery.by ? o.delivery : null;
-  const dlv = dv ? `<div class="box dlv"><h3>${ico('scooter')} Delivery by ${esc(dv.by)}</h3>
-      ${dv.state_label ? `<p class="dlv-now"><b>${esc(dv.state_label)}</b>${dv.eta && !['delivered', 'cancelled', 'returned'].includes(dv.state) ? ` · arriving ${esc(dv.eta)}` : ''}</p>` : '<p class="small mut">The shop calls a rider when your basket is packed.</p>'}
-      ${dv.tracking_url ? `<a class="btn-o wide" href="${esc(dv.tracking_url)}" target="_blank" rel="noopener">${ico('pin')}Track the rider</a>` : ''}
-      ${dv.rider ? `<p>${esc(dv.rider.name || 'Rider')} · <a class="okc" href="tel:${esc(dv.rider.phone)}">${ico('phone')}Call</a></p>` : ''}
-      ${dv.proof ? `<p><a class="okc" href="${esc(dv.proof)}" target="_blank" rel="noopener">Proof of delivery</a></p>` : ''}
-      ${dv.steps.length ? `<ol class="dtl">${dv.steps.map((x) => `<li><b>${esc(x.label)}</b><span>${esc(when(x.at))}</span></li>`).join('')}</ol>` : ''}
-      <div class="bill-row"><span>Payment</span><span>${esc(dv.payment.method)} · <b>${esc(dv.payment.status)}</b>${dv.payment.amount ? ` · ${rs(paise(dv.payment.amount))}` : ''}</span></div>
-      ${dv.refunded ? `<div class="bill-row"><span>Refunded</span><span>${rs(paise(dv.refunded.groceries) + paise(dv.refunded.delivery))}</span></div>` : ''}</div>` : '';
+  const dlv = o.rapido ? `<div class="box dlv"><h3>${ico('scooter')} Delivery by Rapido</h3>
+      <p class="small" style="margin:4px 0 0">The shop books a Rapido rider when your order is packed. About ${esc(o.rapido.km)} km.
+      Estimated Rapido fee <b>${rs(paise(o.rapido.fee))}</b>: pay it to the rider on delivery (it may vary a little).</p></div>` : '';
   const agent = o.agent && o.agent.name && o.status === 'out' ? `<div class="box agent"><span class="ag-i">${ico('scooter')}</span><div class="ag-t"><small>Your delivery person</small>
       <b>${esc(o.agent.name)}</b>${o.agent.at ? `<span class="small mut">Left the shop ${esc(when(o.agent.at))}</span>` : ''}
       ${o.agent.tracking ? `<span class="small">${o.agent.tracking_url ? `<a class="okc" href="${esc(o.agent.tracking_url)}" target="_blank" rel="noopener">Track the delivery</a>` : `Tracking: ${esc(o.agent.tracking)}`}</span>` : ''}</div>
@@ -1613,8 +1597,8 @@ function helpView() {
   const waNum = wa.length === 10 ? `91${wa}` : wa;
   const faq = [
     ['When will my order come?', `You choose the time when you order. Slots run from ${s.online_open || '8:00'} to ${s.online_close || '21:00'}. Your order page (Orders) shows each step as the shop does it: accepted, packed, ready or on the way, delivered.`],
-    ['What does delivery cost?', QUICK() ? `It depends on the distance and the basket: the exact delivery charge is shown in your basket before you order${freeAbove() ? `. FREE delivery when your items reach ${rs(freeAbove())}` : ''}. Delivery is by Shiprocket Quick riders, anywhere in Chennai they serve.` : paise(s.online_delivery_charge) ? `${rs(paise(s.online_delivery_charge))} per order${paise(s.online_free_delivery_above) ? `, FREE above ${rs(paise(s.online_free_delivery_above))}` : ''}. Minimum order for delivery: ${rs(paise(s.online_min_order))}.` : 'Delivery is free.'],
-    ['How do I pay?', `Pay on delivery (cash or UPI), or pay online by UPI after placing the order${s.upi_id ? ` (UPI ID ${s.upi_id})` : ''}.`],
+    ['What does delivery cost?', `The shop sends your order with a Rapido parcel rider, and you pay the Rapido fee to the rider. Your basket shows an estimate before you order: about ${rs(paise(s.rapido_min_fare) || 0)} up to ${Number(s.rapido_min_km) || 0} km, then about ${rs(paise(s.rapido_per_km) || 0)} for every km more (Rapido's own price can vary a little). For baskets up to ${Number(s.rapido_max_kg) || 20} kg. Minimum order for delivery: ${rs(paise(s.online_min_order))}.`],
+    ['How do I pay?', `Home delivery orders are paid online by UPI${s.upi_id ? ` (UPI ID ${s.upi_id})` : ''}: there is no cash on delivery. Takeaway orders can also be paid at the counter.`],
     ['Fruits and vegetables are sold by weight. What will I pay?', 'They are weighed when your order is packed. The bill shows the exact weight and price; it can be a little more or less than the basket.'],
     ['Something is missing or not fresh', 'Call or WhatsApp the shop. Items not available are not charged; anything already paid for them is refunded.'],
   ];
@@ -1797,8 +1781,9 @@ function welcomeView() {
         const i = await info();
         const s = i.shop || {};
         return reply({ name: s.name, address: s.address, phone: s.phone, online_orders: s.online_enabled === '1', slots_from: s.online_open, slots_to: s.online_close,
-          home_delivery: s.online_delivery === '1' ? { charge_inr: Number(s.online_delivery_charge) || 0, free_above_inr: Number(s.online_free_delivery_above) || 0,
-            minimum_order_inr: Number(s.online_min_order) || 0 } : null,
+          home_delivery: s.online_delivery === '1' ? { by: 'Rapido parcel rider; pay the Rapido fee to the rider', minimum_fare_inr: Number(s.rapido_min_fare) || 0,
+            minimum_fare_km: Number(s.rapido_min_km) || 0, per_km_after_inr: Number(s.rapido_per_km) || 0, max_kg: Number(s.rapido_max_kg) || 20,
+            payment: 'UPI after ordering', minimum_order_inr: Number(s.online_min_order) || 0 } : null,
           next_slots: (i.slots || []).flatMap((d) => d.slots.map((x) => `${d.label} ${x.l}`)).slice(0, 6),
           pages: { about: `${location.origin}/about`, contact: `${location.origin}/contact`, terms: `${location.origin}/terms`, privacy: `${location.origin}/privacy` } });
       } },

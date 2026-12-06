@@ -88,13 +88,11 @@ function serviceLines(f) {
   if (c.online_enabled !== '1') L.push('**Online orders are paused** at the moment. Call the shop to order.');
   L.push(`**Online orders:** time slots from ${c.online_open || '08:00'} to ${c.online_close || '21:00'}, every day.`);
   if (c.online_delivery === '1') {
-    const charge = Number(c.online_delivery_charge) || 0;
-    const free = Number(c.online_free_delivery_above) || 0;
     const min = Number(c.online_min_order) || 0;
-    L.push(`**Home delivery${c.online_area ? ` (${c.online_area})` : ''}:** ${charge ? `${inr(charge)} per order` : 'free'}${charge && free ? `, free on orders above ${inr(free)}` : ''}${min ? `. Minimum order for delivery: ${inr(min)}` : ''}.`);
+    L.push(`**Home delivery${c.online_area ? ` (${c.online_area})` : ''}:** by a Rapido parcel rider booked by the shop; the customer pays the Rapido fee to the rider (about ${inr(Number(c.rapido_min_fare) || 0)} up to ${Number(c.rapido_min_km) || 0} km, then about ${inr(Number(c.rapido_per_km) || 0)} per km; the basket shows the estimate). Up to ${Number(c.rapido_max_kg) || 20} kg. Paid online by UPI, no cash on delivery${min ? `. Minimum order for delivery: ${inr(min)}` : ''}.`);
   }
   if (c.online_pickup !== '0') L.push('**Takeaway:** collect your order at the shop at the time you choose.');
-  L.push('**Payment:** cash or UPI when you receive or collect the order, or UPI right after ordering.');
+  L.push('**Payment:** home delivery by UPI right after ordering; takeaway by cash or UPI at the shop, or UPI right after ordering.');
   return L;
 }
 const contactLines = (f) => [

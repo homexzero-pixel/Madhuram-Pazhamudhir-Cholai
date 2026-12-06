@@ -43,17 +43,6 @@ function createApp() {
     return res.json({ ok: true });
   });
 
-  // Shiprocket's tracking webhook (Settings → API → Webhooks): JSON, security token in the x-api-key header. The address may not
-  // contain "shiprocket", "sr" or "kr". Billing site only; always answers 200 to a genuine call so Shiprocket keeps sending.
-  app.post('/hooks/courier-updates', express.json({ limit: '256kb' }), async (req, res) => {
-    const delivery = require('./src/delivery');
-    if (req.site === 'shop' || !delivery.webhookOk(req)) return res.status(403).json({ ok: false });
-    try { return res.json({ ok: true, ...(await delivery.webhook(req.body)) }); } catch (e) {
-      console.error('courier webhook', e.message);
-      return res.json({ ok: true, error: 'saved for retry' });
-    }
-  });
-
   // No other website may call this API from a browser; changes only from this site's own pages; requests per minute capped.
   app.use('/api', site.cors, site.sameOrigin, site.rateLimit);
   app.use('/api', express.json({ limit: '2mb' }), api);

@@ -86,7 +86,7 @@ test.before(async () => {
     products[key] = r.data.item;
   }
   await owner.post('/api/settings', { online_enabled: '1', online_open: '00:00', online_close: '23:59', online_lead_minutes: '30', online_min_order: '0',
-    online_delivery_charge: '0', phone: '9840000000' });
+    phone: '9840000000' });
   require('../src/settings').reset();
   await cashier.post('/api/shift/open', { counter: 'Counter 1', float: '1000' });
   slot = (await owner.get('/api/shop/info')).data.slots[0].slots[0].v;
@@ -172,7 +172,7 @@ test('cancel before and after the invoice: held stock goes back, a credit note r
   assert.match((await cashier.post(`/api/orders/${id1}/cancel`, { note: 'again' })).data.error, /already cancelled/);
 
   // 2. invoiced (cash on delivery), then cancelled: manager approval, credit note, nothing left the shelf
-  const o2 = await order(c, [{ id, qty: 3 }], { mode: 'delivery', address: '12, North Street, near the temple' });
+  const o2 = await order(c, [{ id, qty: 3 }], { mode: 'delivery', address: '12, North Street, near the temple', pay: 'upi', lat: 13.02, lng: 80.18 });
   const id2 = await orderId(o2.data.number);
   const inv = await invoice(id2);
   assert.equal(inv.data.ok, true, JSON.stringify(inv.data));
@@ -191,7 +191,7 @@ test('cancel before and after the invoice: held stock goes back, a credit note r
   assert.equal((await db.one('SELECT SUM(restock) r FROM return_lines rl JOIN sale_returns s ON s.id=rl.return_id WHERE s.return_no=?', [cn.data.credit.no])).r, '0');
 
   // 3. invoiced with cash on delivery, dispatched, completed: cash goes into the drawer, stock leaves, reservation released
-  const o3 = await order(c, [{ id, qty: 2 }], { mode: 'delivery', address: '12, North Street, near the temple' });
+  const o3 = await order(c, [{ id, qty: 2 }], { mode: 'delivery', address: '12, North Street, near the temple', pay: 'upi', lat: 13.02, lng: 80.18 });
   const id3 = await orderId(o3.data.number);
   const inv3 = await invoice(id3);
   assert.equal(inv3.data.ok, true, JSON.stringify(inv3.data));
@@ -451,7 +451,7 @@ test('checkout choices reach the shop; the customer can cancel until the order i
   const c = await customer('Hema', '9000000009', '10.1.0.9');
   const id = products.plenty.id;
   const before = await reserved(id);
-  const o = await order(c, [{ id, qty: 1 }], { sub_pref: 'replace', drop_note: 'Call when you arrive; Leave at the gate', mode: 'delivery', address: '7, East Street, near the school' });
+  const o = await order(c, [{ id, qty: 1 }], { sub_pref: 'replace', drop_note: 'Call when you arrive; Leave at the gate', mode: 'delivery', address: '7, East Street, near the school', pay: 'upi', lat: 13.02, lng: 80.18 });
   assert.equal(o.data.ok, true, JSON.stringify(o.data));
   const oid = await orderId(o.data.number);
   const staffView = (await cashier.get(`/api/orders/${oid}`)).data.order;

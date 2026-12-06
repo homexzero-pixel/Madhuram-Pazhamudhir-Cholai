@@ -926,7 +926,7 @@ body[data-page=welcome] .bnav, body[data-page=welcome] .pcbar, body[data-page=we
 .loc-btn svg { width: 16px; height: 16px; }
 .req { color: #c62828; font-weight: 500; font-size: .85em; }
 
-/* home delivery by Shiprocket Quick: the delivery charge at checkout, the map pin, the delivery steps on the order page */
+/* home delivery by Rapido: the fee estimate at checkout, the map pin, the delivery box on the order page */
 .qk-note { display: flex; gap: 10px; align-items: center; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #f6f7f9; font-size: .9rem; line-height: 1.45; }
 .qk-note > svg { width: 20px; height: 20px; flex: none; color: var(--ink2); }
 .qk-note > span { flex: 1; }

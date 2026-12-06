@@ -145,7 +145,7 @@ test('MCP server: card, initialize, tools, a product search; mistakes answered i
   assert.deepEqual(JSON.parse(found.json.result.content[0].text), data);
   const info = (await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_shop_info', arguments: {} } })).json.result.structuredContent;
   assert.equal(info.phone, '+919841123414');
-  assert.equal(info.home_delivery.charge_inr, 30);
+  assert.equal(info.home_delivery.estimate.minimum_fare_inr, 65);
   const cats = (await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'list_categories', arguments: {} } })).json.result.structuredContent;
   assert.ok(cats.sections.some((s) => s.key === 'veg'));
   assert.equal((await rpc({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'search_products', arguments: {} } })).json.result.isError, true);
