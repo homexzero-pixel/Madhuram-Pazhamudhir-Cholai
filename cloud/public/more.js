@@ -1090,6 +1090,10 @@ async function labelsTab(body) {
   let size = localStorage.getItem('mpc_label_size') || 'old';
   if (!LABEL_SIZES.some(([v]) => v === size)) size = 'old';
   const off = JSON.parse(localStorage.getItem('mpc_label_off') || '{"x":0,"y":0}');
+  // this PC's sticker printer: which way round the sticker comes out, and the sticker size on its roll (empty = the design's size)
+  let rot = Number(localStorage.getItem('mpc_label_rot') ?? '180');
+  if (![0, 90, 180, 270].includes(rot)) rot = 180;
+  const paper = JSON.parse(localStorage.getItem('mpc_label_paper') || '{"w":"","h":""}');
   const draw = () => {
     body.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="grid2"><div><label>Product (scan or type, Enter)</label><input id="lfind" placeholder="Barcode or name"></div>
       <div><label>Print on</label><div class="row"><select id="lsize" style="max-width:330px">${LABEL_SIZES.map(([v, l]) => `<option value="${v}" ${v === size ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -1110,6 +1114,13 @@ async function labelsTab(body) {
         <div><label>Move the print right (mm)</label><input id="offx" inputmode="decimal" value="${off.x}" style="width:90px"></div>
         <div><label>Move the print down (mm)</label><input id="offy" inputmode="decimal" value="${off.y}" style="width:90px"></div>
         <p class="small muted" style="margin:0;flex:1">If the details do not sit in the blank space of the roll, print one sticker and move them here (minus moves left / up).</p></div>` : ''}
+      <div class="row" style="margin-top:10px;gap:10px;align-items:end">
+        <div><label>Turn the print</label><select id="lrot" style="width:190px">${[[0, 'Not turned'], [180, 'Upside down (180°)'], [90, 'Quarter turn right (90°)'], [270, 'Quarter turn left (270°)']]
+    .map(([v, l]) => `<option value="${v}" ${v === rot ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div><label>Sticker width on the roll (mm)</label><input id="lpw" inputmode="decimal" value="${esc(paper.w)}" placeholder="${labelPage(size)[0]}" style="width:110px"></div>
+        <div><label>Sticker height (mm)</label><input id="lph" inputmode="decimal" value="${esc(paper.h)}" placeholder="${labelPage(size)[1]}" style="width:110px"></div>
+        <p class="small muted" style="margin:0;flex:1">If the sticker comes out the wrong way round, change "Turn the print". If your roll's stickers are
+          smaller, type their size: the print is made smaller to fit. Saved on this computer.</p></div>
       <div class="row" style="margin-top:10px"><button id="ltpl">${ico('download')} New sticker design for the printing shop</button></div>
       ${queue.length ? `<h3>Preview</h3><div class="lprev ${size === 'old' ? 'lprev-old' : size === 'new' ? 'lprev-new' : ''}">${labelHtml(queue[0], size, off)}</div>
         ${size === 'old' || size === 'new' ? '<p class="small muted">The grey parts are already on the roll; only the black details are printed.</p>' : ''}` : ''}`;
@@ -1132,6 +1143,10 @@ async function labelsTab(body) {
       save(); draw();
     }));
     $('#lsize').addEventListener('change', (e) => { size = e.target.value; localStorage.setItem('mpc_label_size', size); draw(); });
+    $('#lrot').addEventListener('change', (e) => { rot = Number(e.target.value); localStorage.setItem('mpc_label_rot', String(rot)); });
+    for (const [id, k] of [['#lpw', 'w'], ['#lph', 'h']]) {
+      $(id).addEventListener('change', (e) => { const v = Number(e.target.value); paper[k] = v >= 15 && v <= 200 ? String(v) : ''; localStorage.setItem('mpc_label_paper', JSON.stringify(paper)); draw(); });
+    }
     for (const k of ['x', 'y']) {
       if ($(`#off${k}`)) $(`#off${k}`).addEventListener('change', (e) => { off[k] = Math.max(-20, Math.min(20, Number(e.target.value) || 0)); localStorage.setItem('mpc_label_off', JSON.stringify(off)); draw(); });
     }
@@ -1162,12 +1177,20 @@ async function labelsTab(body) {
         }
       }
       save();
+      // one page per sticker, the size of the sticker on the roll; the design is turned and made smaller to fit it
       const [w, h] = labelPage(size);
+      const side = rot === 90 || rot === 270;
+      const W = Number(paper.w) || (side ? h : w);
+      const H = Number(paper.h) || (side ? w : h);
+      const k = Math.min(1, W / (side ? h : w), H / (side ? w : h));
       let pg = document.getElementById('pgsize');
       if (!pg) { pg = document.createElement('style'); pg.id = 'pgsize'; document.head.appendChild(pg); }
-      pg.textContent = `@media print { @page { size: ${w}mm ${h}mm; margin: 0; } }`;
-      $('#print-area').innerHTML = `<div class="label-sheet">${queue.flatMap((q) => Array.from({ length: q.n }, () => labelHtml(q, size, off))).join('')}</div>`;
-      const done = () => { pg.textContent = ''; window.removeEventListener('afterprint', done); };
+      pg.textContent = `@media print { @page { size: ${W}mm ${H}mm; margin: 0; } }`;
+      const one = (q) => `<div class="lpage" style="width:${W}mm;height:${H}mm"><div class="lturn" style="width:${w}mm;height:${h}mm;left:${(W - w) / 2}mm;top:${(H - h) / 2}mm;transform:rotate(${rot}deg) scale(${k})">${labelHtml(q, size, off)}</div></div>`;
+      $('#print-area').innerHTML = `<div class="label-sheet">${queue.flatMap((q) => Array.from({ length: q.n }, () => one(q))).join('')}</div>`;
+      const title = document.title;
+      document.title = ' ';                    // the print window's page header (if switched on) shows no shop name
+      const done = () => { pg.textContent = ''; document.title = title; window.removeEventListener('afterprint', done); };
       window.addEventListener('afterprint', done);
       setTimeout(() => window.print(), 300);
       draw();
