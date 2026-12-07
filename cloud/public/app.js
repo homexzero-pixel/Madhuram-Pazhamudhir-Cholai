@@ -39,7 +39,7 @@ function inr(v) {                       // '1234567.5' or paise number -> ₹12,
   return `${p < 0 ? '-' : ''}₹${w}.${f}`;
 }
 const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-const PERIODS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This week'], ['month', 'This month'], ['lastmonth', 'Last month'],
+const PERIODS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Last 7 days'], ['month', 'This month'], ['lastmonth', 'Last month'],
   ['quarter', 'This quarter'], ['year', 'This year']];
 const periodChips = (cur, base) => `<div class="cats periods">${PERIODS.map(([k, l]) =>
   `<a class="btn ${k === cur ? 'primary' : ''}" href="#/${base}${base.includes('?') ? '&' : '?'}period=${k}">${l}</a>`).join('')}</div>`;
@@ -700,14 +700,25 @@ function receiptHtml(b) {
     <div class="rb-foot">${esc(s.bill_footer)}</div>
     <div class="rb-no">*${esc(b.bill_no)}*</div></div>`;
 }
+// One press prints one bill. While a bill is on its way to the printer (the print window open, or a moment with direct
+// printing) more presses for the same bill are ignored: each extra press used to queue one more print, so after OK the
+// print window came back and copy after copy came out. Returns false when the press was ignored.
+let printBusy = null;                              // the bill on its way to the printer
 async function printBill(bill, reprint = false) {
-  const two = App.settings.print_copies === '2' && !reprint;
-  $('#print-area').innerHTML = two
-    ? `<div class="copy-label">CUSTOMER COPY</div>${receiptHtml(bill)}<div class="page-break"></div><div class="copy-label">SHOP COPY</div>${receiptHtml(bill)}`
-    : receiptHtml(bill);
-  await new Promise((r) => setTimeout(r, 50));
-  window.print();
-  api(`/bills/${bill.id}/printed`, { method: 'POST', body: { reprint } }).catch(() => {});
+  if (printBusy === bill.id) return false;
+  printBusy = bill.id;
+  try {
+    const two = App.settings.print_copies === '2' && !reprint;
+    $('#print-area').innerHTML = two
+      ? `<div class="copy-label">CUSTOMER COPY</div>${receiptHtml(bill)}<div class="page-break"></div><div class="copy-label">SHOP COPY</div>${receiptHtml(bill)}`
+      : receiptHtml(bill);
+    await new Promise((r) => setTimeout(r, 50));
+    window.print();                                // waits here while the print window is open
+    api(`/bills/${bill.id}/printed`, { method: 'POST', body: { reprint } }).catch(() => {});
+    return true;
+  } finally {
+    setTimeout(() => { if (printBusy === bill.id) printBusy = null; }, 2500);  // the paper comes out a moment later: a press now is not a second copy
+  }
 }
 
 // ================================================================== Bills (recent bills, reprint)

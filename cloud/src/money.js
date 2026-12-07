@@ -69,7 +69,7 @@ function periodRange(name, today = todayIST()) {
   const fyStart = m >= 3 ? y : y - 1;
   switch (name) {
     case 'yesterday': return [ymd(add(d, -1)), ymd(add(d, -1))];
-    case 'week': return [ymd(add(d, -((d.getUTCDay() + 6) % 7))), today];                // Monday to today
+    case 'week': return [ymd(add(d, -6)), today];                                        // the last 7 days, today included
     case 'last7': return [ymd(add(d, -6)), today];
     case 'month': return [`${today.slice(0, 8)}01`, today];
     case 'lastmonth': { const s = new Date(Date.UTC(y, m - 1, 1)); return [ymd(s), ymd(add(new Date(Date.UTC(y, m, 1)), -1))]; }

@@ -29,7 +29,7 @@ async function priceList({ cat = '', q = '', board = '' } = {}) {
   }
   if (q) { where.push('(i.name LIKE ? OR i.name_ta LIKE ? OR i.sku=? OR i.id IN (SELECT item_id FROM barcodes WHERE code=?))'); args.push(`%${q}%`, `%${q}%`, q, q); }
   const today = todayIST();
-  const items = await db.query(`SELECT i.id, i.name, i.name_ta, i.unit, i.price, i.mrp, i.on_hand, i.reserved, i.active, c.name cat, i.show_per_g, i.stock_in,
+  const items = await db.query(`SELECT i.id, i.name, i.name_ta, i.unit, i.price, i.mrp, i.on_hand, i.reserved, i.active, c.name cat,
       (i.price_at >= '${todayIST()} 00:00:00') changed_today,
       IF(i.offer_price IS NOT NULL AND ? BETWEEN COALESCE(i.offer_from, '2000-01-01') AND COALESCE(i.offer_to, '2999-12-31'), i.offer_price, NULL) offer
     FROM items i LEFT JOIN categories c ON c.id=i.category_id WHERE ${where.join(' AND ')} ORDER BY ${board ? 'changed_today DESC, ' : ''}c.name, i.name LIMIT 600`, [today, ...args]);
@@ -80,12 +80,6 @@ async function savePrices(changes, user) {
           await audit({ user_id: user.id, action: 'offer', summary: `${it.name}: today's offer ₹${rs(o)} (price ₹${rs(price)})` }, q);
           n += 1;
         }
-      }
-      // how the product is shown on Today's prices (a choice of this screen only: prices are always kept per kg / piece)
-      if (ch.show_per !== undefined || ch.stock_in !== undefined) {
-        const per = [1000, 500, 250, 100].includes(Number(ch.show_per)) ? Number(ch.show_per) : null;
-        const sin = ch.stock_in === 'g' ? 'g' : ch.stock_in === 'kg' ? 'kg' : null;
-        await q('UPDATE items SET show_per_g=COALESCE(?, show_per_g), stock_in=COALESCE(?, stock_in) WHERE id=?', [per, sin, it.id]);
       }
       if (has(ch.stock)) counts.push({ item_id: it.id, count: String(ch.stock) });
     }
@@ -205,7 +199,7 @@ async function lossWatch(query) {
 }
 
 // ------------------------------------------------------------------ the day on one WhatsApp message
-const PERIOD_NAMES = { today: 'Today', yesterday: 'Yesterday', week: 'This week', last7: 'Last 7 days', month: 'This month', lastmonth: 'Last month',
+const PERIOD_NAMES = { today: 'Today', yesterday: 'Yesterday', week: 'Last 7 days', last7: 'Last 7 days', month: 'This month', lastmonth: 'Last month',
   quarter: 'This quarter', year: 'This financial year' };
 
 async function dayText(query = {}) {

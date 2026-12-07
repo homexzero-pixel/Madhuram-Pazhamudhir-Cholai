@@ -71,10 +71,13 @@ Tamil, customer, price change and discount with manager PIN, hold, cancel), cash
    a backup is saved on the server first; products, customers, staff and settings stay; the stock the test bills took goes back;
    bill numbers start again from 1.
    **Low stock** (menu) lists products at or below their low stock alert (set in each product) and best sellers with no stock.
-   **Daily tools, Today's prices**: price per kg, per 250 g … or **per piece**, today's offer, and the stock on the shelf in kg, g or
-   pieces (1, 2, 3), saved together. Choosing *per piece* (or *pcs* for the stock) makes the product sold by the piece at the counters and
-   online after Save; choosing a weight makes it sold by kg again. The first list has the loose items sold by kg and the fruit and
-   vegetables sold by the piece.
+   **Daily tools, Today's prices**: the price, today's offer and the stock on the shelf as a count (1, 2, 3), saved together. No
+   weights to choose: each weight is its own product with its own barcode (Apple 1 kg, Apple 2 kg). A product weighed at the counter
+   shows its price per kg; how a product is sold (piece / pack or weight) is set in Products & stock. The first list has the loose
+   items sold by kg and the fruit and vegetables.
+   **Bill window after a sale**: Enter prints, Space goes to the next customer, W sends it on WhatsApp, F7 adds the customer. Once
+   the bill has printed, Enter goes to the next customer too, so a second Enter never prints a second copy (P prints one on purpose).
+   More presses while a bill is printing are ignored.
    **More than one selling price** (Products, open a product, **+ Add another selling price**): for two MRPs of the same product (old
    and new stock), small and big, or a wholesale price. Each extra price has its own MRP (empty = the product's MRP) and an optional name.
    At billing, scanning or tapping the product shows all its prices: press 1, 2, 3 … or tap one (Enter takes the first). No manager

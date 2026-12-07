@@ -341,7 +341,7 @@ test('counters, opening balance check, dashboard and bills by period, order chan
   const st = (await cashier.get('/api/orders-stats?period=month')).data;
   assert.ok(st.orders >= 2 && st.removed_items === 1, JSON.stringify(st));
   const day = (await owner.get('/api/owner/day?period=week')).data.text;
-  assert.match(day, /This week/);
+  assert.match(day, /Last 7 days \(/);
 });
 
 test('offers with dates, shop barcodes, expenses and net profit', async () => {

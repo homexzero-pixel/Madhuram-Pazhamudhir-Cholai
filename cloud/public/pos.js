@@ -636,19 +636,27 @@ function payDialog() {
   });
 }
 
-// After every sale: the bill on screen in the printer's format. P = print, W = WhatsApp, Enter / N / Esc = next customer.
+// After every sale: the bill on screen in the printer's format. Enter = print, Space = next customer, W = WhatsApp,
+// F7 = add customer. Once the bill has printed, Enter goes to the next customer as well: a second Enter never prints a
+// second copy (P or the Print again button does, on purpose). Esc also goes to the next customer.
 function billPreview(bill, { reprint = false } = {}) {
   const phone = bill.customer && bill.customer.phone;
   const d = modal(`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(bill.bill_no)} · ${inr(bill.total)}</h3>
       ${(() => { const cash = bill.payments.find((p) => p.method === 'cash'); return cash && Number(cash.change_amt) ? `<span class="change">Change ${inr(cash.change_amt)}</span>` : ''; })()}</div>
     <div class="preview">${receiptHtml(bill)}</div>
     <div class="actions" style="justify-content:space-between">
-      <button class="primary big" id="bp"><kbd>P</kbd> Print</button>
+      <button class="primary big" id="bp"><kbd>Enter</kbd> Print</button>
       ${phone ? `<a class="btn big" id="bw" target="_blank" rel="noopener" href="${esc(waLink(phone, billText(bill)))}"><kbd>W</kbd> WhatsApp</a>`
         : '<button class="big" id="bwc"><kbd>F7</kbd> Add customer</button>'}
-      <button class="big" data-close><kbd>Enter</kbd> Next bill</button></div>`);
+      <button class="big" data-close><kbd>Space</kbd> Next customer</button></div>`);
   d.classList.add('wide');
-  const print = () => printBill(bill, reprint || bill.print_count > 0).then(() => { bill.print_count = (bill.print_count || 0) + 1; });
+  let printed = false;
+  const print = () => printBill(bill, reprint || bill.print_count > 0).then((done) => {
+    if (!done) return;                              // already printing: the press is ignored
+    printed = true;
+    bill.print_count = (bill.print_count || 0) + 1;
+    $('#bp', d).innerHTML = '<kbd>P</kbd> Print again';
+  });
   $('#bp', d).addEventListener('click', print);
   // the customer asks for the bill after paying: add them to this saved bill, then W sends it on WhatsApp
   const addCustomer = () => customerDialog({ onPick: async (c) => {
@@ -664,7 +672,14 @@ function billPreview(bill, { reprint = false } = {}) {
   if ($('#bwc', d)) $('#bwc', d).addEventListener('click', addCustomer);
   d.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
-    if (e.key === 'F7') { e.preventDefault(); if (!bill.customer) addCustomer(); } else if (k === 'p') { e.preventDefault(); print(); } else if (k === 'w') { e.preventDefault(); wa(); } else if (k === 'enter' || k === 'n') { e.preventDefault(); d.close(); }
+    // the cursor moved to another button (Tab): Enter and Space press that button
+    const other = e.target !== d && e.target.id !== 'bp' && e.target.matches('a, button');
+    if (e.key === 'F7') { e.preventDefault(); if (!bill.customer) addCustomer(); }
+    else if ((e.key === 'Enter' || e.key === ' ') && other) return;
+    else if (e.key === 'Enter') { e.preventDefault(); if (e.repeat) return; if (printed) d.close(); else print(); }    // a key held down counts once
+    else if (k === 'p') { e.preventDefault(); if (!e.repeat) print(); }
+    else if (k === 'w') { e.preventDefault(); wa(); }
+    else if (e.key === ' ' || k === 'n') { e.preventDefault(); d.close(); }
   });
   setTimeout(() => $('#bp', d).focus(), 30);
   d.addEventListener('close', () => { const sc = $('#scan'); if (sc) sc.focus(); });
@@ -695,7 +710,6 @@ async function complete(payments) {
     billPreview(bill);
     if (wasOrder) toast(`${wasOrder} is billed and packed. Next: Online orders → ${wasMode === 'pickup' ? 'Ready for pickup' : 'Out for delivery'}.`);
     refreshStock().then(renderTiles).catch(() => {});
-    showCounterTotal();
   } catch (err) {
     $('#status').textContent = '';
     if (err.offline) toast('Not saved: no internet. The bill is kept on screen. Try the payment key again when the internet is back.', true);
@@ -791,17 +805,6 @@ function renderBill() {
       : '<span class="muted">No customer (F7)</span>');
 }
 
-// this counter's sales today, next to the counter name (refreshed after every bill)
-async function showCounterTotal() {
-  const box = $('#ctotal');
-  if (!box) return;
-  try {
-    const { today } = await api(`/shift?counter=${encodeURIComponent(myCounter())}`);
-    if (!$('#ctotal')) return;
-    $('#ctotal').innerHTML = `Today: <b>${inr(today.total)}</b> · ${today.bills} bill${today.bills === 1 ? '' : 's'}`;
-  } catch (_) { /* offline: keep the last figure */ }
-}
-
 function renderShift() {
   const box = $('#shiftbox');
   if (!box) return;
@@ -838,7 +841,6 @@ async function refreshShift() {
   POS.shift = shift;
   POS.lastClosed = lastClosed;
   renderShift();
-  showCounterTotal();
 }
 
 const exactCash = () => { const t = Money.rs(totals().total); complete([{ method: 'cash', amount: t, tendered: t }]); };
@@ -890,7 +892,7 @@ App.views.bill = async (main) => {
   POS.sel = POS.bill.lines.length - 1;
   main.innerHTML = `<div class="pos">
     <div class="pos-left">
-      <div class="pos-head"><button class="counter-btn" id="pc" title="Change counter">${esc(myCounter())}</button><span class="ctotal" id="ctotal" title="This counter's sales today"></span><span id="shiftbox"></span>
+      <div class="pos-head"><button class="counter-btn" id="pc" title="Change counter">${esc(myCounter())}</button><span id="shiftbox"></span>
         <div class="held-strip" id="held"></div><span class="muted small" id="status"></span></div>
       <input id="scan" class="scan" placeholder="Scan barcode, or type name / PLU / code and press Enter" autocomplete="off" autofocus>
       <div class="results" id="results" hidden></div>

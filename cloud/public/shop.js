@@ -2090,7 +2090,8 @@ function helpView() {
     <h3 class="menu-h">Common questions</h3>
     <div class="box faq">${faq.map(([q, a]) => `<details><summary>${esc(q)}${ico('down')}</summary><p>${esc(a)}</p></details>`).join('')}</div>
     <p class="credit">Some product photos: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (CC BY-SA).</p>
-    <div class="appver" id="shopver"></div></div>`;
+    <div class="appver" id="shopver"></div>
+    <div class="zv-w"><a class="zv" href="https://zeravista.com/" target="_blank" rel="noopener">Powered by <b>ZeraVista</b></a></div></div>`;
   drawBars();
   shopCheckUpdate();
 }

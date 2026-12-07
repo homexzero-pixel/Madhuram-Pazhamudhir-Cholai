@@ -55,6 +55,13 @@ test('money arithmetic is exact', () => {
   assert.throws(() => money.paise('12a'));
 });
 
+test('the week is the last 7 days, also on a Monday', () => {
+  assert.deepEqual(money.periodRange('week', '2026-12-07'), ['2026-12-01', '2026-12-07']);     // a Monday
+  assert.deepEqual(money.periodRange('week', '2026-12-10'), ['2026-12-04', '2026-12-10']);
+  assert.deepEqual(money.periodRange('week', '2027-01-02'), ['2026-12-27', '2027-01-02']);
+  assert.deepEqual(money.periodRange('today', '2026-12-07'), ['2026-12-07', '2026-12-07']);
+});
+
 test('first setup, login, roles, lockout and origin check', async () => {
   const owner = new Browser();
   assert.equal((await owner.get('/api/status')).data.setup_needed, true);

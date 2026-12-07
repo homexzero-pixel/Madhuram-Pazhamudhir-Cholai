@@ -431,9 +431,7 @@ kbd { border-radius: 3px; }
 .hbar b { text-align: right; }
 /* today's prices */
 .tp td { vertical-align: top; }
-.tp-in { display: flex; gap: 6px; align-items: center; }
-.tp-in input, .tp td > input { width: 96px; }
-.tp-in select { width: auto; }
+.tp td > input { width: 96px; }
 .tp tr.saved input { border-color: #1e9b26; background: #eefaf0; }
 input.tpi.changed { border-color: #d9363e; background: #fff4f4; }
 .share-card textarea { width: 100%; font: inherit; }
@@ -572,8 +570,6 @@ dialog.pickprice { width: min(460px, 94vw); }
 /* the bill printer cut the left edge: Settings → Bill left margin (mm) */
 .receipt { padding-left: var(--rcpt-left, 3mm) !important; box-sizing: border-box; }
 .board { position: relative; }
-.ctotal { font-size: .9rem; color: var(--muted); margin: 0 10px; white-space: nowrap; }
-.ctotal b { color: var(--ok, #157a32); }
 
 /* the new roll (pre-printed): only the details print; the template: only the design */
 .slabel .sl-wrap { display: flex; flex-direction: column; height: 100%; }
