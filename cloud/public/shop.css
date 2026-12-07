@@ -136,7 +136,7 @@ body.scrolled .zsrch-w { background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 
 /* banners */
 .bnr-wrap { margin: 4px var(--m) 0; position: relative; }
 .bnrs { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 16px; }
-.bnr { flex: 0 0 100%; scroll-snap-align: center; position: relative; height: 190px; border-radius: 16px; overflow: hidden; background: #eef3ec; display: flex; align-items: center; }
+.bnr { flex: 0 0 100%; scroll-snap-align: start; position: relative; height: 190px; border-radius: 16px; overflow: hidden; background: #eef3ec; display: flex; align-items: center; }
 .bnrs.slides .bnr { height: auto; aspect-ratio: 1280 / 588; }
 .bnr.art { display: block; background: #f6f1e2; }
 .bnr-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -319,7 +319,8 @@ body.scrolled .zsrch-w { background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 
 /* ---------------------------------------------------------------- product cards: picture on a light tile, ADD on its corner, green price */
 .pc { position: relative; display: flex; flex-direction: column; min-width: 0; }
 .pc-img { position: relative; aspect-ratio: 1 / 1; border-radius: 14px; background: var(--soft); border: 1px solid #edf0ee; }
-.pc-img > a { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 13px; overflow: hidden; }
+/* the picture fills the square tile whatever its own shape (a tall camera photo never makes its card taller) */
+.pc-img > a { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 13px; overflow: hidden; }
 .pc-img img.ph { width: 100%; height: 100%; object-fit: contain; padding: 9%; mix-blend-mode: multiply; }
 .pc-img img.ph.real { object-fit: cover; padding: 0; mix-blend-mode: normal; }
 .pc-img img.art { width: 60%; height: 60%; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .12)); }
