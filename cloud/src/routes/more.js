@@ -108,7 +108,10 @@ r.get('/owner/day', need('reports'), wrap(async (req, res) => ok(res, { text: aw
 
 // ------------------------------------------------------------------ online orders: staff side
 r.get('/orders', need('orders'), wrap(async (req, res) => ok(res, { orders: await shop.staffList(req.query.tab), cod: await fulfilment.codPending(),
-  shop_url: shopUrl(req), online_enabled: (await settings.load()).online_enabled })));
+  shop_url: shopUrl(req), online_enabled: (await settings.load()).online_enabled, requests_new: await shop.productRequestsNew() })));
+// products customers asked the shop to keep (customer site: Suggest products)
+r.get('/product-requests', need('orders'), wrap(async (req, res) => ok(res, { requests: await shop.productRequests() })));
+r.post('/product-requests/seen', need('orders'), wrap(async (req, res) => { await shop.productRequestsSeen(); ok(res); }));
 r.get('/orders/badge', need(), wrap(async (req, res) => ok(res, auth.can(req.user, 'orders') ? await shop.badge() : { new: 0, open: 0, last: 0 })));
 // live updates for the billing screens (new order, invoiced, dispatched, completed, cancelled)
 r.get('/events', need('orders'), (req, res) => { events.subscribe(req, res, req.user).catch(() => res.end()); });
@@ -221,6 +224,11 @@ r.get('/shop/account/suggest', wrap(async (req, res) => {
   ok(res, { items: await shop.suggest(c ? c.id : null) });
 }));
 r.post('/shop/track/:token/payref', wrap(async (req, res) => { await shop.setPayRef(req.params.token, (req.body || {}).ref, await cust.current(req)); ok(res); }));
+r.post('/shop/track/:token/rate', wrap(async (req, res) => {
+  await shop.rateOrder(req.params.token, await cust.current(req), req.body || {});
+  ok(res, { order: await shop.publicOrder(req.params.token, await cust.current(req)) });
+}));
+r.post('/shop/request', wrap(async (req, res) => { await shop.requestProduct(await cust.current(req), (req.body || {}).text); ok(res); }));
 r.post('/shop/track/:token/cancel', wrap(async (req, res) => {
   await shop.cancelByCustomer(req.params.token, await cust.current(req), (req.body || {}).reason);
   ok(res, { order: await shop.publicOrder(req.params.token, await cust.current(req)) });

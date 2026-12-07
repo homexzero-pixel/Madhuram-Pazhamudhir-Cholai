@@ -78,6 +78,16 @@ const ICONS = {
   care: '<path d="M9 7h6l1 3v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10z"/><path d="M10 7V4h4v3M8 13h8"/>',
   baby: '<path d="M9 8h6v12a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z"/><path d="M10 8V6a2 2 0 0 1 4 0v2M9 12h6M9 16h6"/>',
   pill: '<rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-35 12 12)"/><path d="m9.5 8.5 5 7"/>',
+  bolt: '<path d="M13.5 2 5 13.2h6.2L10.5 22 19 10.8h-6.2z"/>',
+  headset: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.6"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.6"/><path d="M19 20.5c0 .9-1.2 1.5-3 1.5h-3"/>',
+  leaf: '<path d="M5 19.5C4.6 11 9.6 5.2 20 4c-.6 10.5-6.4 15.8-15 15.5z"/><path d="M5 19.5 13.5 11"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2.2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  percent: '<circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/><path d="M18.5 5.5 5.5 18.5"/>',
+  up: '<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>',
+  gridF: '<rect x="3" y="3" width="7.5" height="7.5" rx="2" fill="currentColor"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2" fill="currentColor"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2" fill="currentColor"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" fill="currentColor"/>',
+  leafF: '<path fill="currentColor" d="M5 19.5C4.6 11 9.6 5.2 20 4c-.6 10.5-6.4 15.8-15 15.5z"/><path stroke="#fff" d="M5.5 19 13.5 11"/>',
+  tagF: '<path fill="currentColor" d="M3 12.2V4.5A1.5 1.5 0 0 1 4.5 3h7.7l8.5 8.5a1.6 1.6 0 0 1 0 2.2l-7 7a1.6 1.6 0 0 1-2.2 0z"/><circle cx="7.8" cy="7.8" r="1.6" fill="#fff" stroke="none"/>',
+  headsetF: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.6" fill="currentColor"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.6" fill="currentColor"/><path d="M19 20.5c0 .9-1.2 1.5-3 1.5h-3"/>',
 };
 function ico(name, cls = '') {
   return `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.box}</svg>`;

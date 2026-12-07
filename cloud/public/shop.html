@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f2f6ec">
+<meta name="theme-color" content="#a9e2ae">
 <title>Madhuram Pazhamudhir Solai | Order online</title>
 <meta name="description" content="Fresh fruits, vegetables and daily needs from Madhuram Pazhamudhir Solai, Manapakkam. Order online for home delivery or takeaway.">
 <!--agent-head-->
@@ -15,7 +15,7 @@
 <link rel="preload" href="/img/shop-logo.webp?v=3" as="image" fetchpriority="high">
 <link rel="preload" href="/fonts/poppins-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/poppins-600.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/shop.js?v=2026.12.06c" as="script">
+<link rel="preload" href="/shop.js?v=2026.12.07a" as="script">
 <style>
 /* opening screen: the logo drives in, the name and a line come up, then it drives out (splash.js) */
 #splash{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#f2f6ec;
@@ -75,19 +75,25 @@ html:has(#splash:not(.go)){overflow:hidden}
     <div class="sp-dots"><i></i><i></i><i></i></div>
   </div>
 </div>
-<link rel="stylesheet" href="/shop.css?v=2026.12.06c">
+<link rel="stylesheet" href="/shop.css?v=2026.12.07a">
 <header class="pcbar" id="pcbar">
   <div class="pc-in">
     <a href="#" class="pc-brand"><img src="/img/shop-icon-192.png?v=3" alt=""><span id="pcName"></span></a>
+    <button type="button" class="pc-loc" id="pcLoc" aria-label="Choose delivery or takeaway and the address"></button>
     <label class="srch pc-srch"><i data-ico="search"></i>
-      <input id="pcq" type="search" placeholder="Search for fruits, vegetables and groceries" autocomplete="off" enterkeyhint="search">
-      <a href="#search" class="srch-f" aria-label="Sort and filter"><i data-ico="sliders"></i></a></label>
-    <button type="button" class="pc-loc" id="pcLoc"></button>
+      <input id="pcq" type="search" placeholder="Search for &quot;Milk&quot;, &quot;Apple&quot; or &quot;Rice&quot;" autocomplete="off" enterkeyhint="search" aria-label="Search the shop"></label>
     <button type="button" class="pc-inst" id="pcInst" hidden><i data-ico="download"></i><span>Get the app</span></button>
-    <a href="#orders" class="cbtn" aria-label="My orders"><i data-ico="bell"></i><b class="bdg" data-ordn hidden></b></a>
-    <a href="#cart" class="cbtn" aria-label="Basket"><i data-ico="bag"></i><b class="bdg g" data-cartn hidden></b></a>
-    <a href="#account" class="pc-acct" id="pcAcct"></a>
+    <a href="#account" class="pc-acct" id="pcAcct" aria-label="Your account"></a>
+    <a href="#cart" class="pc-cart" id="pcCart" aria-label="Cart"></a>
   </div>
+  <nav class="pc-sub" aria-label="Shop sections">
+    <a href="#" data-nav="home">Home</a>
+    <a href="#cats" data-nav="cats">Categories</a>
+    <a href="#fresh" data-nav="fresh">Fresh</a>
+    <a href="#deals" data-nav="deals">Deal Zone</a>
+    <a href="#orders" data-nav="orders">Your Orders<b class="bdg" data-ordn hidden></b></a>
+    <a href="#help" data-nav="help">Help &amp; Support</a>
+  </nav>
 </header>
 <h1 class="vh" id="pageH1">Madhuram Pazhamudhir Solai: order fresh fruits, vegetables and groceries online</h1>
 <main id="view"><div class="sk-home" aria-hidden="true"><div class="sk sk-bar"></div><div class="sk sk-srch"></div>
@@ -95,19 +101,22 @@ html:has(#splash:not(.go)){overflow:hidden}
   <div class="sk-row"><div class="sk sk-card"></div><div class="sk sk-card"></div><div class="sk sk-card"></div><div class="sk sk-card"></div></div></div></main>
 <footer class="site-foot" id="siteFoot"><nav class="sf-links" aria-label="About the shop"><a href="/about">About us</a><a href="/contact">Contact</a><a href="/terms">Terms of sale</a><a href="/privacy">Privacy policy</a></nav>
 <!--agent-foot--></footer>
-<a href="#cart" id="cartbar" hidden><span class="cb-l"><span id="cbLine"></span><i class="cb-prog"><u id="cbBar"></u></i></span>
+<a href="#cart" id="cartbar" hidden><span class="cb-l"><span class="cb-ic" id="cbIc"></span>
+  <span class="cb-tx"><span id="cbLine"></span><i class="cb-prog"><u id="cbBar"></u></i></span></span>
   <span class="cb-r"><i data-ico="cart"></i>Cart<b id="cbN"></b></span></a>
-<nav class="bnav" id="bnav">
+<div id="nudge" class="nudge" hidden></div>
+<button type="button" id="toTop" class="to-top" hidden>Back to top <i data-ico="up"></i></button>
+<nav class="bnav" id="bnav" aria-label="Main menu">
   <a href="#" data-nav="home"><span class="bi"><i data-ico="home" class="i-off"></i><i data-ico="homeF" class="i-on"></i></span><span>Home</span></a>
-  <a href="#cats" data-nav="cats"><span class="bi"><i data-ico="store"></i></span><span>Categories</span></a>
-  <a href="#search" data-nav="search"><span class="bi"><i data-ico="search"></i></span><span>Search</span></a>
-  <a href="#orders" data-nav="orders"><span class="bi"><i data-ico="activity"></i><i class="dot" data-orddot hidden></i></span><span>Orders</span></a>
-  <a href="#account" data-nav="account"><span class="bi"><i data-ico="user"></i></span><span>Profile</span></a>
+  <a href="#cats" data-nav="cats"><span class="bi"><i data-ico="grid" class="i-off"></i><i data-ico="gridF" class="i-on"></i></span><span>Categories</span></a>
+  <a href="#fresh" data-nav="fresh"><span class="bi"><i data-ico="leaf" class="i-off"></i><i data-ico="leafF" class="i-on"></i></span><span>Fresh</span></a>
+  <a href="#deals" data-nav="deals"><span class="bi"><i data-ico="tag" class="i-off"></i><i data-ico="tagF" class="i-on"></i></span><span>Deals</span></a>
+  <a href="#help" data-nav="help"><span class="bi"><i data-ico="headset" class="i-off"></i><i data-ico="headsetF" class="i-on"></i><i class="dot" data-orddot hidden></i></span><span>Help</span></a>
 </nav>
 <div id="sheet" class="sheet" hidden><div class="sheet-bg" data-close></div><div class="sheet-card" id="sheetCard"></div></div>
 <div id="toast"></div>
-<script src="/splash.js?v=2026.12.06c"></script>
-<script src="/icons.js?v=2026.12.06c"></script>
-<script src="/shop.js?v=2026.12.06c"></script>
+<script src="/splash.js?v=2026.12.07a"></script>
+<script src="/icons.js?v=2026.12.07a"></script>
+<script src="/shop.js?v=2026.12.07a"></script>
 </body>
 </html>

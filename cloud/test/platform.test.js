@@ -487,6 +487,47 @@ test('checkout choices reach the shop; the customer can cancel until the order i
   assert.ok((await names('ponni arisi')).some((n) => /ponni rice/i.test(n)));
 });
 
+test('the customer rates a completed order and suggests products; the shop sees both; products say their section', async () => {
+  const c = await customer('Kavya', '9000000071', '10.1.0.71');
+  const o = await order(c, [{ id: products.plenty.id, qty: 1 }]);
+  assert.equal(o.data.ok, true, JSON.stringify(o.data));
+  const oid = await orderId(o.data.number);
+  // only an order the customer has received can be rated
+  assert.equal((await c.get(`/api/shop/track/${o.data.token}`)).data.order.can_rate, false);
+  assert.equal((await c.post(`/api/shop/track/${o.data.token}/rate`, { rating: 5 })).status, 409);
+  assert.equal((await invoice(oid)).data.ok, true);
+  const fin = await cashier.post(`/api/orders/${oid}/complete`, { counter: 'Counter 1', method: 'upi', ref: 'UTR998877660011' });
+  assert.equal(fin.data.ok, true, JSON.stringify(fin.data));
+  assert.equal((await c.get(`/api/shop/track/${o.data.token}`)).data.order.can_rate, true);
+  // someone with the link but not logged in, or another customer, cannot rate it
+  const other = new Client('127.0.0.1', '10.1.0.72');
+  assert.equal((await other.post(`/api/shop/track/${o.data.token}/rate`, { rating: 1 })).status, 401);
+  const stranger = await customer('Jaya', '9000000072', '10.1.0.73');
+  assert.equal((await stranger.post(`/api/shop/track/${o.data.token}/rate`, { rating: 1 })).status, 404);
+  assert.match((await c.post(`/api/shop/track/${o.data.token}/rate`, { rating: 9 })).data.error, /1 to 5/);
+  const rated = await c.post(`/api/shop/track/${o.data.token}/rate`, { rating: 4, review: '  Fresh   tomatoes, quick packing ' });
+  assert.equal(rated.data.ok, true, JSON.stringify(rated.data));
+  assert.deepEqual([rated.data.order.rating, rated.data.order.review], [4, 'Fresh tomatoes, quick packing']);
+  const staff = (await cashier.get(`/api/orders/${oid}`)).data.order;
+  assert.deepEqual([Number(staff.rating), staff.review], [4, 'Fresh tomatoes, quick packing']);
+  assert.equal((await c.get('/api/shop/account/orders')).data.orders.find((x) => x.number === o.data.number).rating, 4);
+  // the stars can be changed later
+  assert.equal((await c.post(`/api/shop/track/${o.data.token}/rate`, { rating: 5 })).data.order.rating, 5);
+  // suggest products: logged in only; the staff see them with the customer's name, then they are no longer new
+  assert.equal((await other.post('/api/shop/request', { text: 'Dragon fruit' })).status, 401);
+  assert.match((await c.post('/api/shop/request', { text: ' ' })).data.error, /name of the product/);
+  assert.equal((await c.post('/api/shop/request', { text: '  Dragon fruit,   red ' })).data.ok, true);
+  assert.equal((await cashier.get('/api/orders')).data.requests_new, 1);
+  const list = (await cashier.get('/api/product-requests')).data.requests;
+  assert.deepEqual([list[0].name, list[0].phone, list[0].text, Number(list[0].seen)], ['Kavya', '9000000071', 'Dragon fruit, red', 0]);
+  assert.equal((await cashier.post('/api/product-requests/seen')).data.ok, true);
+  assert.equal((await cashier.get('/api/orders')).data.requests_new, 0);
+  assert.equal((await c.get('/api/product-requests')).status, 401);
+  // every product says which shop section it is in
+  const items = (await c.get('/api/shop/items')).data.items;
+  assert.ok(items.length && items.every((x) => typeof x.sec === 'string' && x.sec), JSON.stringify(items.slice(0, 2)));
+});
+
 test("domain changes: the customers' address comes from Settings, the billing site notes its own address", async () => {
   const site = require('../src/site');
   const settings = require('../src/settings');

@@ -86,12 +86,13 @@ function nextStep(o) {
 App.views.orders = async (main) => {
   const tab = hashParam('tab') || 'open';
   if (tab === 'perf') return ordersPerformance(main);
-  const { orders, cod, shop_url: shopUrl, online_enabled: onlineOn } = await api(`/orders?tab=${tab}`);
+  const { orders, cod, shop_url: shopUrl, online_enabled: onlineOn, requests_new: reqNew } = await api(`/orders?tab=${tab}`);
   App.shopUrl = shopUrl;
   App.settings.online_enabled = onlineOn;
   const counts = { new: orders.filter((o) => o.status === 'new').length, busy: orders.filter((o) => ['accepted', 'packing', 'ready', 'out'].includes(o.status)).length };
   main.innerHTML = `<div class="row" style="justify-content:space-between"><h1>Online orders</h1>
-      <div class="row"><a class="btn" href="${esc(shopUrl)}" target="_blank" rel="noopener">Open customer site</a><button id="poster">QR poster for customers</button></div></div>
+      <div class="row"><button id="preqs">Product requests${reqNew ? ` <span class="pill bad">${reqNew} new</span>` : ''}</button>
+        <a class="btn" href="${esc(shopUrl)}" target="_blank" rel="noopener">Open customer site</a><button id="poster">QR poster for customers</button></div></div>
     ${App.settings.online_enabled !== '1' ? `<div class="notice">Online orders are switched off. Turn on in ${can('settings') ? '<a href="#/settings">Settings</a>' : 'Settings'} → Online orders.</div>` : ''}
     ${tab === 'open' ? `<div class="cards"><div class="card stat"><div class="l">New</div><div class="v ${counts.new ? 'bad' : ''}">${counts.new}</div><div class="l">waiting to be accepted</div></div>
       <div class="card stat"><div class="l">In progress</div><div class="v">${counts.busy}</div><div class="l">being packed or delivered</div></div>
@@ -101,13 +102,14 @@ App.views.orders = async (main) => {
       ${orders.map((o) => { const n = nextStep(o); return `<tr class="click" data-id="${o.id}"><td><b>${esc(o.number)}</b><div class="small muted">${o.items} items${o.bill_no ? ` · ${esc(o.bill_no)}` : ''}</div></td>
       <td>${esc(o.slot_label)}</td><td>${esc(o.name)}<div class="small muted">${esc(o.phone)}</div></td>
       <td class="hide-sm">${o.mode === 'delivery' ? 'Delivery' : 'Takeaway'}${o.agent_name ? `<div class="small muted">${esc(o.agent_name)}</div>` : ''}${o.mode === 'delivery' && o.rapido_fee !== null && o.rapido_fee !== undefined ? `<div class="small muted">Rapido about ${esc(Number(o.rapido_km))} km · ${inr(o.rapido_fee)}</div>` : ''}</td>
-      <td>${statusPill(o)}</td><td>${payTag(o)}</td>
+      <td>${statusPill(o)}${o.rating ? `<div class="small stars" title="Customer rating">${'★'.repeat(o.rating)}${'☆'.repeat(5 - o.rating)}</div>` : ''}</td><td>${payTag(o)}</td>
       <td class="r">${inr(o.bill_total || Money.rs(Money.paise(o.est_items) + Money.paise(o.delivery_charge)))}</td>
       <td class="r">${n ? `<button class="small ${n[0] === 'complete' || n[0] === 'accept' ? 'primary' : ''}" data-go="${n[0]}" data-oid="${o.id}">${esc(n[1])}</button>` : ''}</td></tr>`; }).join('')}</table>`
     : '<p class="muted">No orders here.</p>'}`;
   $$('tr[data-id]').forEach((tr) => tr.addEventListener('click', (e) => { if (!e.target.closest('[data-go]')) orderDialog(Number(tr.dataset.id)); }));
   $$('[data-go]').forEach((b) => b.addEventListener('click', () => submitting(b, () => orderStep(b.dataset.go, Number(b.dataset.oid)))));
   $('#poster').addEventListener('click', posterPrint);
+  $('#preqs').addEventListener('click', () => submitting($('#preqs'), productRequestsDialog));
   const t = setInterval(() => { if (!$('dialog[open]') && document.visibilityState === 'visible') route(); }, 30000);
   App.leave = () => clearInterval(t);
 };
@@ -242,6 +244,17 @@ function cancelDialog(id, o = {}) {
   });
 }
 
+// products customers asked the shop to keep (customer site: Profile, Suggest products)
+async function productRequestsDialog() {
+  const { requests } = await api('/product-requests');
+  modal(`<h3>Product requests from customers</h3>
+    <p class="small muted">Products customers did not find on the website and asked you to keep (newest first).</p>
+    ${requests.length ? `<table><tr><th>When</th><th>Customer</th><th>Product asked for</th></tr>${requests.map((x) => `<tr><td class="small">${esc(String(x.created_at).replace('T', ' ').slice(0, 16))}${x.seen ? '' : ' <span class="pill bad">new</span>'}</td>
+      <td>${esc(x.name)}<div class="small muted">${esc(x.phone)}</div></td><td>${esc(x.text)}</td></tr>`).join('')}</table>` : '<p class="muted">No requests yet.</p>'}
+    <div class="actions"><button data-close>Close</button></div>`);
+  if (requests.some((x) => !x.seen)) await api('/product-requests/seen', { method: 'POST', body: {} }).catch(() => {});
+}
+
 async function orderDialog(id) {
   const { order: o, whatsapp } = await api(`/orders/${id}`);
   const open = ['new', 'accepted', 'packing', 'ready', 'out'].includes(o.status);
@@ -255,6 +268,7 @@ async function orderDialog(id) {
     ${o.bill_no ? `<br>Bill <b>${esc(o.bill_no)}</b> ${inr(o.bill_total)}${Money.paise(o.cod_due || '0') && o.status !== 'done' ? ` · <b class="warn">cash on delivery ${inr(o.cod_due)}</b>` : ''}` : ''}
     ${o.agent_name ? `<br>${ico('scooter')} ${esc(o.agent_name)} · ${esc(o.agent_phone)}${o.tracking ? ` · ${esc(o.tracking)}` : ''}` : ''}
     ${o.status_note ? `<br><i>${esc(o.status_note)}</i>` : ''}
+    ${o.rating ? `<br>Customer rating: <b class="stars">${'★'.repeat(o.rating)}${'☆'.repeat(5 - o.rating)}</b>${o.review ? ` · “${esc(o.review)}”` : ''}` : ''}
     ${o.mode === 'delivery' ? `<div class="rapido-box">${ico('scooter')}<div><b>Book this on Rapido (parcel)</b>${o.rapido_fee !== null && o.rapido_fee !== undefined ? ` · about ${esc(Number(o.rapido_km))} km · customer was shown about ${inr(o.rapido_fee)}` : ''}
       <br><span class="small">The customer pays the Rapido fee to the rider. Order paid online by UPI.</span>
       ${o.drop_lat !== null && o.drop_lat !== undefined ? `<br><a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${encodeURIComponent(`${o.drop_lat},${o.drop_lng}`)}">${ico('pin')} Open the delivery pin in Google Maps</a>` : ''}

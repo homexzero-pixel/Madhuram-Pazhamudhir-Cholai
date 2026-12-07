@@ -79,6 +79,7 @@ async function loadCatalogue({ q = '', cat = '', code = '', ids = '', sort = '',
     price_desc: `${P} DESC, i.name`,
     name: 'i.name',
   }[sort] || 'sold DESC, i.name';
+  const secOf = (await sections.map()).of;
   const rows = await db.query(`SELECT i.id, i.name, i.name_ta, i.unit, ${P} price, i.price regular, i.offer_to, i.mrp, ${AVAILABLE} avail, i.category_id, c.name cat, i.image,
       COALESCE(s.sold_30d, 0) sold
     FROM items i LEFT JOIN categories c ON c.id=i.category_id LEFT JOIN item_stats s ON s.item_id=i.id WHERE ${where.join(' AND ')}
@@ -86,7 +87,7 @@ async function loadCatalogue({ q = '', cat = '', code = '', ids = '', sort = '',
   return rows.map((r) => {
     const avail = always.has(r.id) ? Math.max(999000, milli(r.avail)) : Math.max(0, milli(r.avail));
     const onOffer = Number(r.price) < Number(r.regular);
-    return { id: r.id, name: r.name, name_ta: r.name_ta, unit: r.unit, price: r.price, mrp: r.mrp, cat: r.cat || '', cat_id: r.category_id,
+    return { id: r.id, name: r.name, name_ta: r.name_ta, unit: r.unit, price: r.price, mrp: r.mrp, cat: r.cat || '', cat_id: r.category_id, sec: secOf.get(r.id) || '',
       regular: onOffer ? r.regular : null, offer_to: onOffer ? r.offer_to : null,
       available: qtyStr(avail), in_stock: avail > 0, popular: Number(r.sold) > 0, image: r.image ? `/img/p/${r.image}` : null };
   });
@@ -343,7 +344,8 @@ const publicOrder = async (token, viewer = null) => {
     shop: { name: cfg.name, phone: cfg.phone, upi_id: settings.upiId(cfg) } };
   if (o.mode === 'delivery' && o.rapido_fee !== null) out.rapido = { km: o.rapido_km, fee: o.rapido_fee };
   if (mine) Object.assign(out, { name: o.name, address: o.address, pay_pref: o.pay_pref, pay_ref: o.pay_ref || '', notes: o.notes,
-    sub_pref: o.sub_pref, sub_label: SUB_PREF[o.sub_pref] || SUB_PREF.call, drop_note: o.drop_note });
+    sub_pref: o.sub_pref, sub_label: SUB_PREF[o.sub_pref] || SUB_PREF.call, drop_note: o.drop_note,
+    rating: o.rating === null || o.rating === undefined ? null : Number(o.rating), review: o.review || '', can_rate: o.status === 'done' });
   else Object.assign(out, { name: String(o.name || '').split(' ')[0], pay_pref: o.pay_pref, pay_ref: '' });
   return out;
 };
@@ -366,7 +368,7 @@ async function staffList(tab = 'open') {
     cancelled: "o.status='cancelled' ORDER BY o.updated_at DESC LIMIT 50" }[tab] || "1=1 ORDER BY o.id DESC LIMIT 100";
   const cfg = await settings.load();
   const rows = await db.query(`SELECT o.id, o.number, o.name, o.phone, o.mode, o.slot, o.status, o.est_items, o.delivery_charge, o.created_at, o.sale_id,
-    o.agent_name, o.pay_pref, o.pay_ref, o.rapido_km, o.rapido_fee, x.bill_no, x.total bill_total,
+    o.agent_name, o.pay_pref, o.pay_ref, o.rapido_km, o.rapido_fee, o.rating, x.bill_no, x.total bill_total,
     (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.sale_id=o.sale_id AND p.method='cod') cod,
     (SELECT COUNT(*) FROM online_order_lines WHERE order_id=o.id) items FROM online_orders o LEFT JOIN sales x ON x.id=o.sale_id WHERE ${where}`);
   return rows.map((r) => ({ ...r, slot_label: slotLabel(r.slot, cfg), status_label: STATUS[r.status] }));
@@ -396,7 +398,7 @@ async function stats(from, to) {
 async function customerOrders(customerId) {
   const cfg = await settings.load();
   const rows = await db.query(`SELECT o.id, o.number, o.token, o.mode, o.slot, o.status, o.est_items, o.delivery_charge, o.pay_pref, x.total bill_total,
-      o.created_at FROM online_orders o LEFT JOIN sales x ON x.id=o.sale_id WHERE o.customer_id=? ORDER BY o.id DESC LIMIT 30`, [customerId]);
+      o.created_at, o.rating FROM online_orders o LEFT JOIN sales x ON x.id=o.sale_id WHERE o.customer_id=? ORDER BY o.id DESC LIMIT 30`, [customerId]);
   const lines = rows.length ? await db.query(`SELECT l.order_id, l.item_id, l.name, i.image, c.name cat FROM online_order_lines l
     LEFT JOIN items i ON i.id=l.item_id LEFT JOIN categories c ON c.id=i.category_id WHERE l.order_id IN (?) ORDER BY l.id`, [rows.map((r) => r.id)]) : [];
   return rows.map(({ id, ...r }) => {
@@ -423,6 +425,33 @@ async function cancelByCustomer(token, customer, reason) {
   await require('./fulfilment').cancel(o.id, { note: `Cancelled by the customer${why ? `: ${why}` : ''}` }, { id: null });
 }
 
-module.exports = { SUB_PREF, cancelByCustomer, suggest, setPayRef, buyAgain, offerSummary, slotTime, customerOrders, stats, CUSTOMER_STATUS, catalogue, categories, slots, slotLabel,
+// The customer rates a completed order (1 to 5 stars and a few words, both can be changed later): the shop sees it on the order.
+async function rateOrder(token, customer, body = {}) {
+  if (!customer) throw new UserError('Please log in.', 401);
+  if (!/^[0-9a-f]{32}$/.test(token || '')) throw new UserError('Order not found.', 404);
+  const stars = Math.trunc(Number(body.rating));
+  if (!(stars >= 1 && stars <= 5)) throw new UserError('Choose 1 to 5 stars.');
+  const review = String(body.review || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const o = await db.one('SELECT id, status FROM online_orders WHERE token=? AND customer_id=?', [token, customer.id]);
+  if (!o) throw new UserError('Order not found.', 404);
+  if (o.status !== 'done') throw new UserError('You can rate an order once you have it.', 409);
+  await db.query('UPDATE online_orders SET rating=?, review=?, rated_at=? WHERE id=?', [stars, review, nowIST(), o.id]);
+}
+
+// Suggest products: a customer asks the shop to keep a product (at most 10 a day each). The staff read them on the Online orders page.
+async function requestProduct(customer, text) {
+  if (!customer) throw new UserError('Please log in.', 401);
+  const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (t.length < 2) throw new UserError('Type the name of the product.');
+  const n = await db.one('SELECT COUNT(*) n FROM product_requests WHERE customer_id=? AND created_at > ?', [customer.id, nowIST(Date.now() - 86400000)]);
+  if (Number(n.n) >= 10) throw new UserError('Thank you! You have sent many suggestions today. Please send more tomorrow.', 429);
+  await db.query('INSERT INTO product_requests (customer_id, name, phone, text, created_at) VALUES (?,?,?,?,?)',
+    [customer.id, String(customer.name || '').slice(0, 80), String(customer.phone || '').slice(0, 15), t, nowIST()]);
+}
+const productRequests = () => db.query('SELECT id, name, phone, text, created_at, seen FROM product_requests ORDER BY id DESC LIMIT 200');
+const productRequestsNew = async () => Number((await db.one('SELECT COUNT(*) n FROM product_requests WHERE seen=0')).n || 0);
+async function productRequestsSeen() { await db.query('UPDATE product_requests SET seen=1 WHERE seen=0'); }
+
+module.exports = { SUB_PREF, cancelByCustomer, rateOrder, requestProduct, productRequests, productRequestsNew, productRequestsSeen, suggest, setPayRef, buyAgain, offerSummary, slotTime, customerOrders, stats, CUSTOMER_STATUS, catalogue, categories, slots, slotLabel,
   placeOrder, publicOrder, order, staffList, badge, steps,
   phone10, STATUS, OPEN };

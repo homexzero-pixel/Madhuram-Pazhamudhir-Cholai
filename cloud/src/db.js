@@ -118,6 +118,10 @@ const COLUMNS = [
   ['items', 'show_per_g', 'INT NULL'],
   ['items', 'stock_in', 'VARCHAR(3) NULL'],
   ['items', 'price_at', 'DATETIME NULL'],      // when the price, offer or unit last changed (Price board: updated today)
+  // the customer's stars and words for a completed order (Your orders, Rate), shown to the shop on the order
+  ['online_orders', 'rating', 'TINYINT NULL'],
+  ['online_orders', 'review', "VARCHAR(300) NOT NULL DEFAULT ''"],
+  ['online_orders', 'rated_at', 'DATETIME NULL'],
 ];
 
 // The tables and columns. Checked only when they changed since the last start (a fingerprint is kept in settings), so a

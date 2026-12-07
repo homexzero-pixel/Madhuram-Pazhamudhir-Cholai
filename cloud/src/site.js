@@ -145,7 +145,7 @@ function bucketFor(req) {
   const p = req.path;
   if (req.method === 'POST' && /^\/(login|setup|approve)$/.test(p)) return 'login';
   if (req.method === 'POST' && /^\/shop\/account\/(signup|login|otp|reset|email-code|email-login)$/.test(p)) return 'account';
-  if (req.method === 'POST' && (p === '/shop/order' || /^\/shop\/track\/[^/]+\/(payref|cancel)$/.test(p))) return 'order';
+  if (req.method === 'POST' && (p === '/shop/order' || p === '/shop/request' || /^\/shop\/track\/[^/]+\/(payref|cancel|rate)$/.test(p))) return 'order';
   if (p === '/shop/assistant') return 'ai';
   if (p === '/shop/geo' || p === '/shop/geo/search') return 'geo';
   return req.site === 'shop' || p.startsWith('/shop/') ? 'shop' : 'api';

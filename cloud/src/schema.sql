@@ -498,6 +498,18 @@ CREATE TABLE IF NOT EXISTS email_codes (
   KEY (email)
 );
 
+-- Suggest products: products customers asked the shop to keep (customer site, Profile), read by the staff on the Online orders page
+CREATE TABLE IF NOT EXISTS product_requests (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT NULL,
+  name VARCHAR(80) NOT NULL DEFAULT '',
+  phone VARCHAR(15) NOT NULL DEFAULT '',
+  text VARCHAR(300) NOT NULL,
+  created_at DATETIME NOT NULL,
+  seen TINYINT NOT NULL DEFAULT 0,
+  KEY (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Old delivery tables that are no longer used (home delivery is by a Rapido rider the shop books) are removed.
 DROP TABLE IF EXISTS delivery_quotes;
 DROP TABLE IF EXISTS delivery_attempts;
