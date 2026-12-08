@@ -677,9 +677,4 @@ button.gst-tile:hover { border-color: var(--gst); background: #f6f8fd; }
 .gst-fix input, .gst-fix select { min-width: 210px; margin: 0; }
 .gst-how ol, .gst-how ul { padding-left: 20px; line-height: 1.6; }
 .gst-how li { margin: 4px 0; }
-.gst-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 12px; border-radius: 8px; background: #fff8e6; border: 1px solid #f6d58b;
-  color: #7a4d00; margin: 0 0 12px; font-weight: 500; }
-.gst-bar > span { flex: 1; min-width: 200px; }
-.gst-bar.today, .gst-bar.last, .gst-bar.late { background: #fdecec; border-color: #f3b4b4; color: #9b1c1c; }
-.gst-bar .gst-x { background: none; border: 0; font-size: 1.2rem; line-height: 1; padding: 2px 6px; color: inherit; }
 @media (max-width: 760px) { .gst-fix { flex-wrap: wrap; } .gst-fix input, .gst-fix select { min-width: 0; flex: 1; } .gst-top { flex-wrap: wrap; gap: 8px; } }

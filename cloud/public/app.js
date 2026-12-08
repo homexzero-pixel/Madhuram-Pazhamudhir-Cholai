@@ -512,8 +512,6 @@ async function route() {
   } finally {
     clearTimeout(wait);
   }
-  // the owner's reminder to file GSTR-1 (gst.js): a bar from the 1st of the month until it is marked filed
-  if (App.routeTok === tok && typeof gstBar === 'function') gstBar(target).catch(() => {});
 }
 window.addEventListener('hashchange', route);
 // a product photo missing on the server: the screen shows "no photo" instead of a broken picture

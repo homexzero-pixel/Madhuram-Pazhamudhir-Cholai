@@ -115,11 +115,6 @@ r.get('/gst/gstr1.xlsx', need('reports'), wrap(async (req, res) => {          //
   res.send(gst.toXlsx(rep));
 }));
 r.get('/gst/hsn', need('reports'), wrap(async (req, res) => ok(res, { list: require('../gst').hsnSearch(req.query.q) })));
-r.get('/gst/reminder', need('reports'), wrap(async (req, res) => {
-  const gst = require('../gst');
-  const rm = await gst.reminder();
-  ok(res, { reminder: rm, text: gst.reminderText(rm) });
-}));
 r.post('/gst/fix', need('gst'), wrap(async (req, res) => ok(res, await require('../gst').fixItem(req.body || {}, req.user))));
 r.post('/gst/fix-many', need('gst'), wrap(async (req, res) => ok(res, await require('../gst').fixMany(req.body || {}, req.user))));
 r.post('/gst/filed', need('gst'), wrap(async (req, res) => ok(res, {

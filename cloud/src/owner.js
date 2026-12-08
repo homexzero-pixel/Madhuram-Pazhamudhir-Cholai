@@ -311,11 +311,6 @@ async function dayText(query = {}) {
   if (low) alerts.push(`${low} products at or below reorder level (see Buy list)`);
   if (exp) alerts.push(`${exp} stock lots expire within ${s.near_expiry_days || 7} days`);
   if (orders) alerts.push(`${orders} online orders not completed`);
-  if (single && day === todayIST()) {                     // GSTR-1 of last month, until it is marked filed
-    const gst = require('./gst');
-    const due = gst.reminderText(await gst.reminder(day).catch(() => null));
-    if (due) alerts.push(due);
-  }
   alerts.push(...flags);
   L.push('', ...(alerts.length ? ['*Needs a look:*', ...alerts.map((a) => `⚠️ ${a}`)] : ['Nothing unusual ✅']));
   return L.join('\n');

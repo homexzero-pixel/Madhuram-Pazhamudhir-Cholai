@@ -144,8 +144,8 @@ Owner phone: open the address in Chrome → ⋮ → **Install app** / Add to Hom
   expects, data from row 5).
 - **GSTR-3B** tab (due on the 20th): tables 3.1, 3.2, 4 (input tax estimated from purchase bills: check it against GSTR-2B on the
   portal), 5 and 6.1. The portal itself fills 3.1 from GSTR-1.
-- **Reminder** from the 1st of the month until GSTR-1 is marked filed: a red dot on Reports, a bar on every page, a line in the
-  WhatsApp day summary, and an email to the shop's email (Settings) on the 1st, 6th and 9th when email is set up.
+- **No reminders**: no bar, no dot, no email and no line in the WhatsApp day summary. Open Reports → GST returns when it is time;
+  the How to file tab shows the last date (11th) and the shop's own target (9th).
 - Before the first filing, the accountant should check one month: see [docs/GST_AND_INVOICES.md](../docs/GST_AND_INVOICES.md).
 
 ## Online shop look

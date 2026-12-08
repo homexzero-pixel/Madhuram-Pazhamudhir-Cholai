@@ -204,7 +204,7 @@ cloud/
     cache.js · search.js    ★ shop caches with instant invalidation; word index
     invoice.js              ★ customer's GST invoice page
     gst.js                  ★ GST returns: GSTR-1 tables from bills and returns, JSON (Offline Tool format), Excel (template V2.2),
-                              GSTR-3B figures, GSTIN and HSN checks, HSN / GST-type suggestions, bulk fixes, filed months, reminder
+                              GSTR-3B figures, GSTIN and HSN checks, HSN / GST-type suggestions, bulk fixes, filed months (no reminders)
     xlsx.js                 ★ small .xlsx writer (no outside packages)
     data/hsn.json.gz        ★ the GST portal's HSN list (code → description), for table 12
     ai/guard.js             ★ masking, injection patterns, promise check, schema check, amount check
@@ -220,7 +220,7 @@ cloud/
     index.html · app.js · pos.js · more.js · app.css   billing site (★ live order alerts, step buttons, dispatch,
                                                         Process completed confirmation, cancel with PIN, Checks & AI, COD at the till)
     print.js                ★ print button of the invoice page
-    gst.js                  ★ GST returns screen (Reports → GST returns), reminder bar and dot
+    gst.js                  ★ GST returns screen (Reports → GST returns)
   test/
     platform.test.js        ★ the edge cases below
 ```
@@ -240,7 +240,7 @@ cloud/
 | `customers` | `gstin` | business customer's GSTIN (format and check character checked) |
 | `sales` | `buyer_gstin, buyer_name` | frozen on the bill: a B2B invoice in GSTR-1 |
 | `sale_lines` | `hsn, tax_class` | frozen on the bill line: GSTR-1 tables 8 and 12 |
-| `settings` | keys `gst_prefs`, `gst_filed`, `gst_mail` | HSN digits; months marked filed (date, by, ARN); reminder emails sent |
+| `settings` | keys `gst_prefs`, `gst_filed` | HSN digits; months marked filed (date, by, ARN) |
 | `items` | `show_per_g`, `show_per_pcs`, `board_price` | Today's prices / Price board: the weight in grams (by kg) or the number of pieces a price is typed and shown for; which selling price gets a board card (NULL the first, `all`, or an `item_prices` id). Prices stay per kg / per piece |
 
 All added automatically at start (`db.migrate`), safe when two copies start together.
@@ -264,7 +264,7 @@ Billing site (staff login; permission in brackets):
 | `POST /internal/events` | signed wake-up from the customers' site |
 | `GET /api/gst/gstr1?month=YYYY-MM` (reports) | the month's GSTR-1 (every table, warnings with suggestions, GSTR-3B figures) and tab-separated rows for the template |
 | `GET /api/gst/gstr1.json` · `/api/gst/gstr1.xlsx` (reports) | files for the GST portal / Offline Tool |
-| `GET /api/gst/hsn?q=` · `/api/gst/reminder` (reports) | HSN list search · which return is due and its stage |
+| `GET /api/gst/hsn?q=` (reports) | HSN list search |
 | `POST /api/gst/fix-many` (gst) | `month`, `items: [{item_id, hsn?, tax_class?, gst_rate?}]`: every row checked first, then saved in one transaction with the month's bill lines (`/api/gst/fix`: one product) |
 | `POST /api/gst/filed` · `/api/gst/prefs` (gst) | `month`, `filed`, `arn` · `hsn_digits` 4 or 6 |
 | `GET /api/owner/prices` (daily) | Today's prices / Price board list; each product with `per_g`, `per_pcs`, its other selling prices (`prices`) and `board` (`main`, `all` or a price id) |

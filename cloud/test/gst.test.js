@@ -1,6 +1,6 @@
 'use strict';
 // GST returns: customer GSTIN on the bill, every sale and return put in its GSTR-1 table, the GST portal's JSON, the
-// Offline Tool's Excel, fixes from the GST screen, "filed", and the reminder before the 9th.
+// Offline Tool's Excel, fixes from the GST screen and "filed". No reminders: the owner opens the screen from Reports.
 process.env.NODE_ENV = 'test';
 process.env.MPC_NO_AUTOSTART = '1';
 process.env.MAIL_PROVIDER = 'test';
@@ -272,7 +272,7 @@ test('Excel in the Offline Tool\'s template: same sheets, same columns, data fro
   assert.equal(paste.docs.split('\n')[0].split('\t')[0], 'Invoices for outward supply');
 });
 
-test('fixes from the GST screen, "filed", and the reminder before the 9th', async () => {
+test('fixes from the GST screen, "filed", and no reminder anywhere', async () => {
   // a filed month is locked
   let r = await owner.post('/api/gst/filed', { month, arn: 'AA3312260001234' });
   assert.equal(r.data.ok, true, JSON.stringify(r.data));
@@ -294,31 +294,15 @@ test('fixes from the GST screen, "filed", and the reminder before the 9th', asyn
   const item = (await owner.get(`/api/products/${it.mystery.id}`)).data.item;
   assert.deepEqual([item.tax_class, item.hsn], ['nil', '2106']);
 
-  // the reminder: last month's GSTR-1 from the 1st of this month until it is marked filed
-  const next = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1)).toISOString().slice(0, 7);
-  let rm = await gst.reminder(`${next}-05`);
-  assert.deepEqual([rm.month, rm.stage, rm.days_to_9th, rm.days_to_due, rm.remind, rm.due], [month, 'soon', 4, 6, `${next}-09`, `${next}-11`]);
-  assert.match(gst.reminderText(rm), /file before 9 /);
-  assert.equal((await gst.reminder(`${next}-09`)).stage, 'today');
-  assert.equal((await gst.reminder(`${next}-11`)).stage, 'last');
-  assert.equal((await gst.reminder(`${next}-14`)).stage, 'late');
-  // email on the 1st, 6th and 9th from 9 am, once each, until filed
+  // no reminder: no reminder service, no email on the 1st, 6th or 9th, no GSTR-1 line in the WhatsApp day summary
+  assert.equal(gst.reminder, undefined);
+  assert.equal(gst.remindTick, undefined);
+  assert.notEqual((await owner.get('/api/gst/reminder')).data.ok, true);
   const mail = require('../src/mail');
   mail.sentForTests.length = 0;
-  assert.equal(await gst.remindTick(`${next}-06 08:30:00`), null, 'not before 9 am');
-  assert.equal(await gst.remindTick(`${next}-06 10:00:00`), `${month}:6`);
-  assert.equal(await gst.remindTick(`${next}-06 11:00:00`), null, 'once a step');
-  assert.equal(await gst.remindTick(`${next}-07 10:00:00`), null);
-  assert.equal(await gst.remindTick(`${next}-09 09:00:00`), `${month}:9`);
-  assert.equal(mail.sentForTests.length, 2);
-  assert.equal(mail.sentForTests[0].to, 'shop@example.com');
-  assert.match(mail.sentForTests[0].subject, /^GSTR-1 for .+: file before 9th$/);
-  assert.match(mail.sentForTests[0].text, /Prepare offline → Upload/);
+  assert.doesNotMatch((await owner.get('/api/owner/day?period=today')).data.text, /GSTR-1/);
+  assert.equal(mail.sentForTests.length, 0);
   await owner.post('/api/gst/filed', { month });
-  assert.equal((await gst.reminder(`${next}-10`)).stage, 'filed');
-  assert.equal(await gst.remindTick(`${next}-10 10:00:00`), null, 'no email once filed');
-  const api = (await owner.get('/api/gst/reminder')).data;
-  assert.equal(api.ok, true);
   // and the screen's numbers for the audit trail
   assert.ok((await db.one("SELECT COUNT(*) n FROM audit WHERE action IN ('gst_fix','gstr1_filed')")).n >= 3);
 });

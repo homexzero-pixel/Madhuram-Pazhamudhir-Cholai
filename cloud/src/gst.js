@@ -835,7 +835,7 @@ async function fixMany(body, user) {
 }
 const fixItem = (body, user) => fixMany({ month: body.month, items: [body] }, user);
 
-// ------------------------------------------------------------------ filed or not, and the reminder before the 9th
+// ------------------------------------------------------------------ filed or not (the month is then locked)
 async function markFiled(month, user, filed = true, arn = '') {
   const p = period(month);
   const map = await getMap('gst_filed');
@@ -846,56 +846,7 @@ async function markFiled(month, user, filed = true, arn = '') {
   return map[p.month] || null;
 }
 
-// The return to file now: last month's GSTR-1, from the 1st of this month until it is marked filed.
-// stage: soon (1st-8th) · today (9th) · last (10th-11th, due on the 11th) · late (after the 11th)
-async function reminder(today = todayIST()) {
-  const d = new Date(`${today}T00:00:00Z`);
-  const p = period(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7));
-  const filed = (await getMap('gst_filed'))[p.month] || null;
-  if (filed) return { ...p, filed, stage: 'filed' };
-  const day = d.getUTCDate();
-  const stage = day < 9 ? 'soon' : day === 9 ? 'today' : day <= 11 ? 'last' : 'late';
-  const days = Math.round((new Date(`${p.remind}T00:00:00Z`) - d) / 86400000);
-  return { ...p, filed: null, stage, days_to_9th: days, days_to_due: days + 2 };
-}
-
-function reminderText(rm) {
-  const dm = (s) => `${Number(s.slice(8, 10))} ${MONTHS[Number(s.slice(5, 7)) - 1].slice(0, 3)}`;
-  if (!rm || rm.filed) return '';
-  if (rm.stage === 'late') return `GSTR-1 for ${rm.label} is late (last date was ${dm(rm.due)}). File it now: late fee runs every day.`;
-  if (rm.stage === 'last') return `GSTR-1 for ${rm.label}: last date ${dm(rm.due)}. File it today.`;
-  if (rm.stage === 'today') return `GSTR-1 for ${rm.label}: file today (${dm(rm.remind)}). Last date ${dm(rm.due)}.`;
-  return `GSTR-1 for ${rm.label}: file before ${dm(rm.remind)} (last date ${dm(rm.due)}).`;
-}
-
-// Email to the shop's mailbox (when email is set up: SMTP in Hostinger) on the 1st, 6th and 9th, from 9 am, until GSTR-1 is
-// marked filed. Runs from an hourly timer on the billing site; a failed send is tried again the next hour.
-async function remindTick(now = nowIST()) {
-  const mail = require('./mail');
-  if (!mail.enabled()) return null;
-  const cfg = await settings.load();
-  const to = String(cfg.shop_email || process.env.SMTP_FROM || process.env.SMTP_USER || '').trim();
-  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)) return null;
-  const today = now.slice(0, 10);
-  const day = Number(today.slice(8, 10));
-  const hour = Number(now.slice(11, 13));
-  if (day > 11 || hour < 9 || hour >= 21) return null;
-  const rm = await reminder(today);
-  if (rm.filed) return null;
-  const step = day >= 9 ? 9 : day >= 6 ? 6 : 1;
-  const key = `${rm.month}:${step}`;
-  const sent = await getMap('gst_mail');
-  if (sent[key]) return null;
-  const text = `${reminderText(rm)}\n\nOpen the billing software: Reports → GST returns. Download "JSON for the GST portal" and upload it on gst.gov.in (Returns Dashboard → GSTR-1 → Prepare offline → Upload), then file with DSC or EVC. After filing, press "Mark as filed" so these reminders stop.\n\n${cfg.name}`;
-  try { await mail.send({ to, subject: `GSTR-1 for ${rm.label}: file before ${Number(rm.remind.slice(8, 10))}th`, text }); } catch (_) { return null; }
-  const keep = new Date(Date.UTC(Number(rm.month.slice(0, 4)), Number(rm.month.slice(5, 7)) - 7, 1)).toISOString().slice(0, 7);
-  for (const k of Object.keys(sent)) if (k.slice(0, 7) < keep) delete sent[k];       // the last six months are enough
-  sent[key] = now;
-  await putMap('gst_mail', sent);
-  return key;
-}
-
 module.exports = {
   STATES, RATES, UQC, UQC_LIST, DOC_TYPES, NIL_ROWS, PORTAL_NIL, VERSION, gstinProblem, gstinCheckChar, hsnName, hsnProblem, hsnSearch, period,
-  prefs, savePrefs, gstr1, fixItem, fixMany, suggestHsn, suggestClass, toJson, jsonName, toXlsx, pasteRows, pasteAll, series, userDesc, treat, markFiled, reminder, reminderText, remindTick, posText,
+  prefs, savePrefs, gstr1, fixItem, fixMany, suggestHsn, suggestClass, toJson, jsonName, toXlsx, pasteRows, pasteAll, series, userDesc, treat, markFiled, posText,
 };

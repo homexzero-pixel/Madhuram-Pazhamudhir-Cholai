@@ -1,6 +1,6 @@
 /* GST returns for the owner (Reports → GST returns): GSTR-1 laid out like the GST portal's tables with every value ready to
-   copy, the two files the GST system takes (JSON for the portal, Excel for the Offline Tool), the GSTR-3B figures,
-   "Mark as filed", and the reminder to file before the 9th. The figures come from the server (src/gst.js). */
+   copy, the two files the GST system takes (JSON for the portal, Excel for the Offline Tool), the GSTR-3B figures and
+   "Mark as filed". No reminders: the owner opens it from Reports when it is time. The figures come from the server (src/gst.js). */
 'use strict';
 
 // The GST portal's GSTR-1 tiles, in its order: key, title, why there is nothing to report for this shop
@@ -103,9 +103,8 @@ async function gstView(main) {
   });
   if ($('#gfile', box)) $('#gfile', box).addEventListener('click', () => markFiledDialog(p));
   if ($('#gunfile', box)) $('#gunfile', box).addEventListener('click', () => submitting($('#gunfile', box), async () => {
-    if (!confirm(`Mark GSTR-1 for ${p.label} as not filed? The reminder comes back and the month can be changed again.`)) return;
+    if (!confirm(`Mark GSTR-1 for ${p.label} as not filed? The month can be changed again.`)) return;
     await api('/gst/filed', { method: 'POST', body: { month: p.month, filed: false } });
-    App.gstRm = null;
     toast('Marked as not filed.');
     route();
   }));
@@ -346,14 +345,13 @@ function wireFixes(box, r) {
 
 function markFiledDialog(p) {
   const d = modal(`<h3>GSTR-1 for ${esc(p.label)} filed</h3>
-    <p class="small muted">After filing on the GST portal, the portal shows an acknowledgement number (ARN). Type it here to keep it with the month. The reminder stops.</p>
+    <p class="small muted">After filing on the GST portal, the portal shows an acknowledgement number (ARN). Type it here to keep it with the month.</p>
     <form><label>ARN (optional)</label><input name="arn" maxlength="20" autocomplete="off" placeholder="e.g. AA3312260123456" style="text-transform:uppercase">
       <div class="actions"><button type="button" data-close>Cancel</button><button class="primary">Mark as filed</button></div></form>`);
   $('form', d).addEventListener('submit', (e) => {
     e.preventDefault();
     submitting($('button.primary', d), async () => {
       await api('/gst/filed', { method: 'POST', body: { month: p.month, arn: e.target.arn.value.trim().toUpperCase() } });
-      App.gstRm = null;
       d.close('ok');
       toast(`GSTR-1 for ${p.label} marked filed.`);
       route();
@@ -399,7 +397,7 @@ function gstr3bHtml(r) {
 function howHtml(r) {
   const p = r.period;
   return `<section class="gst-sec gst-how"><h2>Filing GSTR-1 for ${esc(p.label)}</h2>
-    <p>Last date: <b>${esc(gstDate(p.due))}</b>. The shop's own target: before <b>${esc(gstDate(p.remind))}</b>. A reminder shows here from the 1st of every month until the month is marked filed${App.settings.shop_email ? ', and an email goes to the shop\'s email on the 1st, 6th and 9th' : ''}.</p>
+    <p>Last date: <b>${esc(gstDate(p.due))}</b>. The shop's own target: before <b>${esc(gstDate(p.remind))}</b>.</p>
     <h3>The quick way: upload the file</h3><ol>
       <li>Reports → GST returns → GSTR-1. Fix anything listed under <b>Fix before filing</b>.</li>
       <li>Press <b>JSON for the GST portal</b>. The file is saved in Downloads (returns_…_R1_${esc(r.gstin)}_offline.json).</li>
@@ -409,7 +407,7 @@ function howHtml(r) {
       <li>Back on the Returns Dashboard press <b>Prepare Online</b> in the GSTR-1 box. The tiles now show the same counts as this screen.</li>
       <li>Press <b>Generate GSTR-1 Summary</b> and check it with the <b>GSTR-1 summary</b> at the bottom of the GSTR-1 tab here.</li>
       <li>Tick the declaration, choose the authorised signatory, and file with <b>EVC</b> (OTP on the registered mobile) or <b>DSC</b>.</li>
-      <li>Copy the ARN the portal shows, press <b>Mark as filed</b> here and paste it. The reminder stops.</li></ol>
+      <li>Copy the ARN the portal shows, press <b>Mark as filed</b> here and paste it.</li></ol>
     <h3>Typing it on the portal yourself</h3>
     <p>Prepare Online → open each tile with records (the GSTR-1 tab here lists the same tiles in the same order) → Add record. Click any value in the tables here to copy it and paste it in the same box on the portal. A value you copied turns green.</p>
     <h3>With the GST Offline Tool</h3>
@@ -422,31 +420,4 @@ function howHtml(r) {
       <li>Returns on bills with a GSTIN → <b>9B Credit notes (Registered)</b>; other returns are taken off tables 7 and 8 in the month of the return.</li>
       <li>Every product by HSN, unit and rate → <b>12 HSN summary</b>, B2B and B2C apart. Set the HSN of each product (Products → HSN; type a word to find the code).</li>
       <li>Bill numbers and credit note numbers → <b>13 Documents issued</b>.</li></ul></section>`;
-}
-
-// ------------------------------------------------------------------ the reminder: a bar on every screen (not the billing screen) and a dot on Reports
-async function gstReminder() {
-  if (App.gstRm && Date.now() - App.gstRm.at < 5 * 60000) return App.gstRm.data;
-  const data = await api('/gst/reminder').catch(() => null);
-  App.gstRm = { at: Date.now(), data };
-  return data;
-}
-async function gstBar(target) {
-  if (!can('reports')) return;
-  const rm = await gstReminder();
-  const main = $('#main');
-  if (!main) return;
-  const old = $('.gst-bar', main);
-  if (old) old.remove();
-  const due = rm && rm.reminder && !rm.reminder.filed ? rm.reminder : null;
-  const dot = $('.nav a[data-r="reports"] .badge');
-  if (dot) dot.innerHTML = due ? `<span class="dot bad-dot" title="${esc(rm.text)}"></span>` : '';
-  if (!due || target === 'bill' || (target === 'reports' && hashParam('view') === 'gst')) return;
-  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-  if (due.stage === 'soon' && localStorage.getItem('mpc_gst_bar') === `${due.month}:${today}`) return;     // hidden for today
-  main.insertAdjacentHTML('afterbegin', `<div class="gst-bar ${due.stage}" role="status">${ico('bell')}<span>${esc(rm.text)}</span>
-    <a class="btn" href="#/reports?view=gst&month=${due.month}">Open GST returns</a>
-    ${due.stage === 'soon' ? '<button type="button" class="gst-x" aria-label="Hide for today" title="Hide for today">×</button>' : ''}</div>`);
-  const x = $('.gst-bar .gst-x', main);
-  if (x) x.addEventListener('click', () => { localStorage.setItem('mpc_gst_bar', `${due.month}:${today}`); $('.gst-bar', main).remove(); });
 }
