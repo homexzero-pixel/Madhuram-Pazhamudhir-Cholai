@@ -115,6 +115,30 @@ Owner phone: open the address in Chrome → ⋮ → **Install app** / Add to Hom
   loose item); minus on the last piece shows a bin and takes the line off. Tap the quantity to type it (or press F4). The + and −
   keys do the same for the chosen line. The cursor goes back to the scan box, so the next barcode goes straight on the bill.
 
+## GST returns (GSTR-1 every month, before the 9th)
+
+**Reports → GST returns (GSTR-1, GSTR-3B)** (owner only). It opens on the month to file now: last month.
+
+- Every bill and return of the month is already in its GSTR-1 table, with the GST portal's names and order: **4A B2B invoices**
+  (customers with a GSTIN), **7 B2C (Others)** by rate, **8 Nil rated, exempted and non-GST** (vegetables and fruits go here),
+  **9B credit notes (registered)**, **12 HSN summary** (B2B and B2C tabs), **13 documents issued**. Tables a shop selling only in
+  Tamil Nadu has nothing for (B2C Large, exports, advances, e-commerce…) say "nothing to report".
+- **Fix before filing** (red box): products with no valid HSN code, and products billed while their GST type was "Not set yet".
+  Codes are suggested from the product name and shelf, and fresh vegetables and fruits are suggested as Exempt. Check them,
+  change a wrong one (type a word or the code and pick from the list), untick what you are not sure of, then **Save ticked**. Each
+  product is saved once, so next month's list is short.
+- **To file:** **JSON for the GST portal** → on gst.gov.in: Returns Dashboard → year → month → GSTR-1 → **Prepare Offline** →
+  Upload → choose the file. When it shows "Processed": Prepare Online → **Generate GSTR-1 Summary**, check it against the summary
+  at the bottom of our page, then file with EVC (OTP) or DSC. Back here: **Mark as filed** and type the ARN.
+- Typing on the portal instead? Open each tile there; on our page every value copies when clicked, and **Copy rows** copies a
+  whole table for the Excel template. **Excel (GST Offline Tool)** gives the official template (sheets and columns as the tool
+  expects, data from row 5).
+- **GSTR-3B** tab (due on the 20th): tables 3.1, 3.2, 4 (input tax estimated from purchase bills: check it against GSTR-2B on the
+  portal), 5 and 6.1. The portal itself fills 3.1 from GSTR-1.
+- **Reminder** from the 1st of the month until GSTR-1 is marked filed: a red dot on Reports, a bar on every page, a line in the
+  WhatsApp day summary, and an email to the shop's email (Settings) on the 1st, 6th and 9th when email is set up.
+- Before the first filing, the accountant should check one month: see [docs/GST_AND_INVOICES.md](../docs/GST_AND_INVOICES.md).
+
 ## Online shop look
 
 - **Opening screen:** both sites open with the shop's logo driving in, the name and a line, then the page (about 1.5 seconds; longer

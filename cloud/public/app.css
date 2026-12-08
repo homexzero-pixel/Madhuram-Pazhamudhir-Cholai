@@ -593,3 +593,81 @@ dialog.pickprice { width: min(460px, 94vw); }
 /* online order dialog: the Rapido booking box for home delivery */
 .rapido-box { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #eef8f0; border: 1px solid #cfe3d3; }
 .rapido-box > svg { width: 22px; height: 22px; flex: none; color: #0c831f; margin-top: 2px; }
+
+/* HSN box in the product form: the code's name, and the GST portal's list to pick from */
+.hsn-help { margin: 4px 0 0; min-height: 1.2em; }
+.hsn-help .linkish, .linkish { background: none; border: 0; padding: 0; color: var(--brand); font-weight: 600; text-decoration: underline; cursor: pointer; min-height: 0; }
+.hsn-pick { display: grid; gap: 1px; max-height: 230px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px; margin: 6px 0 2px; background: #fff; }
+.hsn-pick button { display: flex; gap: 10px; text-align: left; background: none; border: 0; padding: 6px 8px; border-radius: 6px; font-weight: 400; color: var(--ink); }
+.hsn-pick button:hover, .hsn-pick button:focus { background: var(--soft); }
+.hsn-pick b { flex: 0 0 72px; font-variant-numeric: tabular-nums; }
+
+/* GST returns (gst.js): the GST portal's look – navy title bars, tiles in the portal's order, values to click and copy */
+.gst { --gst: #1b3a7a; }
+.gst-top { justify-content: space-between; align-items: center; }
+.gst-top h1 { margin: 0; }
+.gst-month { gap: 6px; }
+.gst-month input[type=month] { width: 170px; }
+.gst-tabs { margin: 10px 0 6px; }
+.gst-head { background: #fff; border: 1px solid #c9d4e8; border-radius: 8px; margin: 10px 0; overflow: hidden; }
+.gst-title { background: var(--gst); color: #fff; padding: 9px 14px; font-weight: 600; }
+.gst-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 18px; margin: 0; padding: 12px 14px; }
+.gst-meta dt { font-size: .76rem; color: var(--muted); }
+.gst-meta dd { margin: 2px 0 0; font-weight: 600; }
+.gst-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 12px; }
+.gst-quick { background: #f2f6fd; border: 1px solid #c9d8f3; border-radius: 8px; padding: 10px 12px; margin: 8px 0 12px; font-size: .9rem; line-height: 1.55; }
+.gst-check { display: flex; gap: 8px; align-items: flex-start; background: #ecfdf3; border: 1px solid #b7e4c7; color: #14532d; border-radius: 8px; padding: 9px 12px; margin: 10px 0; font-size: .9rem; }
+.gst-check.bad { background: #fdecec; border-color: #f3b4b4; color: #9b1c1c; }
+.gst-check .ico { flex: none; margin-top: 2px; }
+.gst-h2 { color: var(--gst); font-size: 1rem; text-transform: uppercase; letter-spacing: .02em; margin: 16px 0 8px; }
+.gst-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 0 0 14px; }
+.gst-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 12px; border: 1px solid #b9c9e6; border-radius: 8px;
+  background: #fff; color: var(--ink); font-weight: 400; box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+button.gst-tile:hover { border-color: var(--gst); background: #f6f8fd; }
+.gst-tile b { color: var(--gst); font-size: .9rem; line-height: 1.3; }
+.gst-tile .n { font-size: 1.05rem; font-weight: 700; }
+.gst-tile.none { background: #f6f7f9; border-color: var(--line); color: var(--muted); box-shadow: none; }
+.gst-tile.none b { color: #6b7689; }
+.gst-sec { background: #fff; border: 1px solid #c9d4e8; border-radius: 8px; padding: 12px 14px; margin: 12px 0; scroll-margin-top: 70px; }
+.gst-sec-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gst-sec h2 { margin: 0; font-size: 1rem; color: var(--gst); }
+.gst-sec h3 { font-size: .95rem; margin: 14px 0 6px; }
+.gst-note { margin: 4px 0 8px; }
+.gst-sub { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0 4px; }
+.gst-sub h3 { margin: 0; font-size: .92rem; }
+.gst-t { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.gst-t th { background: var(--gst); color: #fff; font-weight: 600; font-size: .76rem; padding: 6px 8px; vertical-align: bottom; text-align: left; border: 0; }
+.gst-t th.r { text-align: right; }
+.gst-t td { border-bottom: 1px solid var(--line); padding: 5px 8px; vertical-align: top; }
+.gst-t tr.tot td { font-weight: 700; border-top: 2px solid #c9d4e8; }
+.gst-t tr.gst-bad td { background: #fff5f5; }
+.cp { background: none; border: 1px dashed transparent; border-radius: 4px; padding: 1px 4px; margin: -1px -4px; color: inherit; font: inherit; font-weight: inherit;
+  cursor: copy; min-height: 0; text-align: inherit; box-shadow: none; }
+.cp:hover, .cp:focus-visible { border-color: #8fa9db; background: #eef3fc; }
+.cp.done { background: #e2f6e9; border-color: #9fd8b2; }
+.gst-warn { background: #fff; border: 1px solid #f3b4b4; border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+.gst-warn h2 { display: flex; align-items: center; gap: 6px; color: #9b1c1c; margin: 0 0 6px; font-size: 1rem; }
+.gst-w { border-top: 1px solid #f7d4d4; padding: 8px 0; }
+.gst-w:first-of-type { border-top: 0; }
+.gst-w.check b { color: #7a4d00; }
+.gst-w.fix b { color: #9b1c1c; }
+.gst-w p { margin: 4px 0 6px; }
+.gst-fix { display: flex; gap: 6px; align-items: center; }
+.gst-t td.tk, .gst-t th.tk { width: 34px; text-align: center; }
+.gst-t td.tk input, .gst-t th.tk input { width: 18px; height: 18px; min-height: 0; margin: 0; }
+.gst-fixcell { min-width: 230px; width: 42%; }
+.gst-fixcell input.gst-hsn { width: 100%; max-width: 260px; margin: 0; }
+.gst-fixcell .hsn-help { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gst-warn .gst-t td:nth-child(2) { min-width: 150px; }
+.gst-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: #fff; padding: 8px 0; margin: 6px 0; }
+.gst-bulk.stick { position: sticky; bottom: 0; z-index: 2; border-top: 1px solid var(--line); }
+.gst-bulk .small { flex: 1 1 280px; }
+.gst-fix input, .gst-fix select { min-width: 210px; margin: 0; }
+.gst-how ol, .gst-how ul { padding-left: 20px; line-height: 1.6; }
+.gst-how li { margin: 4px 0; }
+.gst-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 12px; border-radius: 8px; background: #fff8e6; border: 1px solid #f6d58b;
+  color: #7a4d00; margin: 0 0 12px; font-weight: 500; }
+.gst-bar > span { flex: 1; min-width: 200px; }
+.gst-bar.today, .gst-bar.last, .gst-bar.late { background: #fdecec; border-color: #f3b4b4; color: #9b1c1c; }
+.gst-bar .gst-x { background: none; border: 0; font-size: 1.2rem; line-height: 1; padding: 2px 6px; color: inherit; }
+@media (max-width: 760px) { .gst-fix { flex-wrap: wrap; } .gst-fix input, .gst-fix select { min-width: 0; flex: 1; } .gst-top { flex-wrap: wrap; gap: 8px; } }

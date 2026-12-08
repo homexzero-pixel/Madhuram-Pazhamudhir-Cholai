@@ -94,6 +94,39 @@ r.get('/reports/:name', need('reports'), wrap(async (req, res) => {
   return ok(res, out);
 }));
 
+// ------------------------------------------------------------------ GST returns (owner): GSTR-1 in the GST portal's tables, GSTR-3B, files
+r.get('/gst/gstr1', need('reports'), wrap(async (req, res) => {
+  const gst = require('../gst');
+  const report = await gst.gstr1(req.query.month);
+  ok(res, { report, paste: gst.pasteAll(report) });                           // "Copy rows": each table's rows for the Excel template
+}));
+r.get('/gst/gstr1.json', need('reports'), wrap(async (req, res) => {          // GST portal: GSTR-1 → Prepare offline → Upload
+  const gst = require('../gst');
+  const rep = await gst.gstr1(req.query.month);
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${gst.jsonName(rep)}"`);
+  res.send(JSON.stringify(gst.toJson(rep)));
+}));
+r.get('/gst/gstr1.xlsx', need('reports'), wrap(async (req, res) => {          // the GST Offline Tool's Excel template, filled
+  const gst = require('../gst');
+  const rep = await gst.gstr1(req.query.month);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="GSTR1_${rep.period.fp}_${rep.gstin}.xlsx"`);
+  res.send(gst.toXlsx(rep));
+}));
+r.get('/gst/hsn', need('reports'), wrap(async (req, res) => ok(res, { list: require('../gst').hsnSearch(req.query.q) })));
+r.get('/gst/reminder', need('reports'), wrap(async (req, res) => {
+  const gst = require('../gst');
+  const rm = await gst.reminder();
+  ok(res, { reminder: rm, text: gst.reminderText(rm) });
+}));
+r.post('/gst/fix', need('gst'), wrap(async (req, res) => ok(res, await require('../gst').fixItem(req.body || {}, req.user))));
+r.post('/gst/fix-many', need('gst'), wrap(async (req, res) => ok(res, await require('../gst').fixMany(req.body || {}, req.user))));
+r.post('/gst/filed', need('gst'), wrap(async (req, res) => ok(res, {
+  filed: await require('../gst').markFiled((req.body || {}).month, req.user, (req.body || {}).filed !== false, (req.body || {}).arn),
+})));
+r.post('/gst/prefs', need('gst'), wrap(async (req, res) => ok(res, { prefs: await require('../gst').savePrefs(req.body || {}) })));
+
 // ------------------------------------------------------------------ owner tools
 r.get('/owner/prices', need('daily'), wrap(async (req, res) => ok(res, await owner.priceList(req.query))));
 r.post('/owner/prices', need('products'), wrap(async (req, res) => ok(res, await owner.savePrices(req.body.changes, req.user))));

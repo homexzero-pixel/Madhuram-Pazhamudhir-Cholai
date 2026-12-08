@@ -47,7 +47,37 @@ These were read from secondary sources on 20-11-2026. The official CBIC text sho
 9. Rounding: bills are exact to the paisa, with no rounding to the rupee. Confirm this is acceptable.
 10. After review, switch on *Block billing of items whose GST treatment is not set*.
 
+## Monthly returns: GSTR-1 and GSTR-3B
+
+Billing site: **Reports → GST returns**. The month's bills and credit notes are put in the GSTR-1 tables as below, from what was
+frozen on each bill (buyer GSTIN, line HSN, GST type, rate, taxable value, CGST, SGST).
+
+| What was sold | GSTR-1 table | How it is reported |
+|---|---|---|
+| Taxable lines of a bill to a customer with a GSTIN | 4A – B2B invoices | per invoice and rate: taxable value, CGST, SGST; place of supply 33-Tamil Nadu; reverse charge N; Regular B2B |
+| Taxable lines of every other bill | 7 – B2C (Others) | per rate, place of supply 33; counter returns netted |
+| Exempt, nil-rated and non-GST lines | 8 – Nil rated, exempted and non-GST supplies | intra-state, registered and unregistered apart; returns netted |
+| A return of a GSTIN customer's bill | 9B – Credit / debit notes (registered) | note number and date, value, per rate |
+| Lines with an HSN code | 12 – HSN summary, B2B and B2C tabs | HSN + unit + rate: quantity, values and tax, net of returns; non-GST left out |
+| Bill and credit-note numbers | 13 – Documents issued | per series: from, to, total, cancelled (gaps), net issued |
+| Lines whose GST type is "Not set yet" | 8, as exempted, until set | listed under "Fix before filing" |
+
+Tables 5 (B2C Large), 6A (exports), 9B unregistered, 11A/11B (advances), 14 and 15 (e-commerce) stay empty for a shop selling
+only within Tamil Nadu; the screen says so on each.
+
+- **JSON for the GST portal**: the file the GST Offline Tool makes (`returns_DDMMYYYY_R1_GSTIN_offline.json`, version GST3.2.4),
+  for **Prepare Offline → Upload** on the portal.
+- **Excel**: the Offline Tool's template V2.2 (same sheet names and columns, headings in row 4, data from row 5), for importing
+  into the Offline Tool.
+- **HSN**: table 12 takes only codes from the portal's HSN list (kept in the software), at least 4 digits up to ₹5 crore turnover
+  a year and 6 above (setting on the screen). Products without a valid code are listed with a suggested code from the product name
+  and shelf: **suggestions only, the shop decides**.
+- **GSTR-3B**: 3.1 and 3.2 come from the same figures (the portal fills 3.1 from GSTR-1); table 4 is an estimate from purchase
+  bills and must be matched with GSTR-2B on the portal; 6.1 is the tax to pay.
+- Checked against the GST Offline Tool (its Excel template and its import rules) and its JSON format, December 2026. The
+  accountant should compare the first month's portal summary with the summary at the bottom of the screen before filing.
+
 ## Not built
 
-E-invoice (IRN/QR), e-way bills, GSTR export files, cess, inter-state IGST, composition-scheme layouts, and purchase-side input-tax
-reports (supplier invoices are recorded by total).
+E-invoice (IRN/QR), e-way bills, cess, inter-state IGST, composition-scheme layouts, GSTR-1A and amendment tables, and purchase-side
+input-tax records per supplier invoice line (table 4 of GSTR-3B is an estimate).

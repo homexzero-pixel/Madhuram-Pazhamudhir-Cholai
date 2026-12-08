@@ -388,7 +388,7 @@ App.views.customers = async (main) => {
     const { customers } = await api(`/customers/list?q=${encodeURIComponent($('#cq').value)}&owing=${$('#cown').checked ? 1 : 0}`);
     if (!$('#clist')) return;
     $('#clist').innerHTML = customers.length ? `<table><tr><th>Name</th><th>Mobile</th><th class="r hide-sm">Bills</th><th class="r hide-sm">Spent</th><th class="hide-sm">Last visit</th><th class="r">Owes</th></tr>
-      ${customers.map((c) => `<tr class="click" data-id="${c.id}"><td>${esc(c.name)}</td><td>${esc(c.phone || '')}</td><td class="r hide-sm">${c.bills}</td>
+      ${customers.map((c) => `<tr class="click" data-id="${c.id}"><td>${esc(c.name)}${c.gstin ? ` <span class="pill" title="GSTIN ${esc(c.gstin)}: bills go to B2B in GSTR-1">GST</span>` : ''}</td><td>${esc(c.phone || '')}</td><td class="r hide-sm">${c.bills}</td>
       <td class="r hide-sm">${c.spent ? inr(c.spent) : ''}</td><td class="hide-sm">${esc((c.last_visit || '').slice(0, 10))}</td>
       <td class="r ${Number(c.balance) > 0 ? 'bad' : ''}">${Number(c.balance) ? inr(c.balance) : ''}</td></tr>`).join('')}</table>` : '<p class="muted">No customers.</p>';
     $$('#clist tr[data-id]').forEach((tr) => tr.addEventListener('click', () => customerCard(Number(tr.dataset.id), load)));
@@ -411,6 +411,8 @@ async function customerCard(id, onDone) {
       <div><label>Mobile</label><input name="phone" value="${esc(c.phone || '')}" inputmode="tel"></div></div>
       <div class="grid2"><div><label>Address</label><input name="address" value="${esc(c.address || '')}"></div>
       <div><label>Credit limit ₹ (0 = no limit set)</label><input name="credit_limit" value="${esc(c.credit_limit)}" inputmode="decimal"></div></div>
+      <label>GSTIN (business customers only)</label><input name="gstin" value="${esc(c.gstin || '')}" maxlength="15" placeholder="e.g. 33ABCDE1234F1Z5" style="text-transform:uppercase" autocomplete="off">
+      <p class="small muted" style="margin:2px 0 0">With a GSTIN, this customer's bills are B2B tax invoices: the GSTIN is printed on the bill and the bill goes to B2B in GSTR-1.</p>
       <div class="actions"><button type="button" data-close>Close</button><button class="primary">Save</button></div></form>
     ${id ? `<p class="small">Online shop account: ${c.online ? `<b>yes</b>${c.verified ? ', phone verified' : ''}` : 'none'}
       ${c.phone ? ' · <button type="button" id="cpw" class="small">Set online password</button>' : ''}</p>` : ''}
@@ -569,6 +571,7 @@ function supplierList(body, suppliers) {
 const PAY_LABEL = { cash: 'Cash', upi: 'UPI', card: 'Card', credit: 'Credit (udhaar)', cod: 'Cash on delivery', points: 'Points' };
 const rupees = (v) => { const r = Math.round((Money.paise(String(v)) || 0) / 100); return `₹${r.toLocaleString('en-IN')}`; };
 App.views.reports = async (main) => {
+  if (hashParam('view') === 'gst') return gstView(main);          // GST returns (gst.js)
   const name = hashParam('r') || '';
   const period = hashParam('period') || (hashParam('from') ? '' : 'month');
   const d = await api(`/reports/dashboard?${period ? `period=${period}` : `from=${hashParam('from')}&to=${hashParam('to')}`}`);
@@ -599,7 +602,8 @@ App.views.reports = async (main) => {
   const maxHour = Math.max(1, ...hours.map((h) => P(h.sales)));
   const best = hours.slice().sort((x, y) => P(y.sales) - P(x.sales))[0];
   const netProfit = P(s.net_profit);
-  main.innerHTML = `<div class="row" style="justify-content:space-between"><h1>Reports</h1><form id="rr" class="row">
+  main.innerHTML = `<div class="row" style="justify-content:space-between"><h1>Reports</h1>
+    <a class="btn primary" href="#/reports?view=gst">${ico('file')} GST returns (GSTR-1, GSTR-3B)</a><form id="rr" class="row">
       <input type="date" name="from" value="${from}" style="width:160px"> to <input type="date" name="to" value="${to}" style="width:160px">
       <button class="primary">Show</button></form></div>
     ${periodChips(period, 'reports')}

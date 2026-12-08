@@ -13,7 +13,7 @@ async function list({ q = '', owing = false } = {}) {
   const args = [];
   if (q) { where.push('(c.name LIKE ? OR c.phone LIKE ?)'); args.push(`%${q}%`, `%${q.replace(/\D/g, '') || q}%`); }
   if (owing) where.push(`${BAL} > 0`);
-  return db.query(`SELECT c.id, c.name, c.phone, c.address, c.credit_limit, c.points, ${BAL} balance,
+  return db.query(`SELECT c.id, c.name, c.phone, c.address, c.credit_limit, c.points, c.gstin, ${BAL} balance,
     (SELECT COUNT(*) FROM sales WHERE customer_id=c.id) bills, (SELECT SUM(total) FROM sales WHERE customer_id=c.id) spent,
     (SELECT MAX(created_at) FROM sales WHERE customer_id=c.id) last_visit,
     (SELECT MAX(at) FROM customer_ledger WHERE customer_id=c.id AND kind='payment') last_paid
@@ -22,7 +22,7 @@ async function list({ q = '', owing = false } = {}) {
 
 // Every customer for Excel: contact details, points, what they owe, how often and how much they buy.
 async function exportAll() {
-  return db.query(`SELECT c.name Name, c.phone Mobile, c.email Email, c.address Address, c.points Points, ${BAL} Owes,
+  return db.query(`SELECT c.name Name, c.phone Mobile, c.email Email, c.address Address, c.gstin GSTIN, c.points Points, ${BAL} Owes,
     (SELECT COUNT(*) FROM sales WHERE customer_id=c.id) Bills, COALESCE((SELECT SUM(total) FROM sales WHERE customer_id=c.id), 0) Spent,
     (SELECT MAX(created_at) FROM sales WHERE customer_id=c.id) Last_visit, c.created_at Joined, IF(c.pass_hash <> '', 'yes', '') Online_account
     FROM customers c ORDER BY c.name`);
@@ -46,13 +46,21 @@ async function save(data, user) {
   if (phone && phone.length !== 10) throw new UserError('Mobile number must have 10 digits.');
   const limit = paise(data.credit_limit || '0') || 0;
   if (limit < 0) throw new UserError('Credit limit cannot be negative.');
+  // A business customer's GSTIN: their bills become B2B tax invoices (GSTR-1 table 4A). Checked like the GST portal does.
+  const gstin = String(data.gstin || '').replace(/\s/g, '').toUpperCase();
+  if (gstin) {
+    const why = require('./gst').gstinProblem(gstin);
+    if (why) throw new UserError(why);
+    if (gstin === String((await require('./settings').load()).gstin || '').toUpperCase()) throw new UserError('That is the shop\'s own GSTIN.');
+  }
   const values = [name, phone, String(data.address || '').trim().slice(0, 250), rs(limit)];
   try {
     if (data.id) {
       await db.query('UPDATE customers SET name=?, phone=?, address=?, credit_limit=? WHERE id=?', [...values, data.id]);
+      if (data.gstin !== undefined) await db.query('UPDATE customers SET gstin=? WHERE id=?', [gstin, data.id]);
       return Number(data.id);
     }
-    const r = await db.query('INSERT INTO customers (name, phone, address, credit_limit, created_at) VALUES (?,?,?,?,?)', [...values, nowIST()]);
+    const r = await db.query('INSERT INTO customers (name, phone, address, credit_limit, created_at, gstin) VALUES (?,?,?,?,?,?)', [...values, nowIST(), gstin]);
     await audit({ user_id: user.id, action: 'customer_add', summary: `Customer ${name} ${phone || ''}` });
     return r.insertId;
   } catch (err) {

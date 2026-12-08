@@ -46,7 +46,7 @@ th{background:#f7f8fa;font-size:12px;text-transform:uppercase;color:#647084}.r{t
   ${cfg.gstin ? `<br>GSTIN ${esc(cfg.gstin)}` : ''}${cfg.fssai ? ` · FSSAI ${esc(cfg.fssai)}` : ''}</div></div>
   <div style="text-align:right"><span class="tag">TAX INVOICE</span><div style="margin-top:6px"><b>${esc(b.bill_no)}</b></div>
   <div class="muted">${esc(String(b.at).slice(0, 16))}<br>Online order ${esc(o.number)}</div></div></div>
-<h2>Billed to</h2><div>${esc(o.name)} · ${esc(o.phone)}${o.address ? `<br><span class="muted">${esc(o.address)}</span>` : ''}
+<h2>Billed to</h2><div>${esc(o.name)} · ${esc(o.phone)}${b.buyer_gstin ? `<br>GSTIN ${esc(b.buyer_gstin)}` : ''}${o.address ? `<br><span class="muted">${esc(o.address)}</span>` : ''}
   <br><span class="muted">${o.mode === 'delivery' ? 'Home delivery' : 'Takeaway'}${o.completed_at ? ` · completed ${esc(String(o.completed_at).slice(0, 16))}` : ''}</span></div>
 <h2>Items</h2><table><tr><th>#</th><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">GST</th><th class="r">Amount</th></tr>${lines}
   ${paise(b.discount) ? `<tr><td></td><td>Discount</td><td></td><td></td><td></td><td class="r">−${inr(b.discount)}</td></tr>` : ''}

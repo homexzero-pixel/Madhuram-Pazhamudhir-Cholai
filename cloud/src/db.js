@@ -122,6 +122,13 @@ const COLUMNS = [
   ['online_orders', 'rating', 'TINYINT NULL'],
   ['online_orders', 'review', "VARCHAR(300) NOT NULL DEFAULT ''"],
   ['online_orders', 'rated_at', 'DATETIME NULL'],
+  // GST returns (GSTR-1): a customer's GSTIN makes their bill a B2B invoice. The bill keeps the buyer's GSTIN and name as
+  // printed, and every line its HSN and GST type as billed (NULL on bills made before this: the product's current ones).
+  ['customers', 'gstin', "VARCHAR(15) NOT NULL DEFAULT ''"],
+  ['sales', 'buyer_gstin', "VARCHAR(15) NOT NULL DEFAULT ''"],
+  ['sales', 'buyer_name', "VARCHAR(100) NOT NULL DEFAULT ''"],
+  ['sale_lines', 'hsn', 'VARCHAR(8) NULL'],
+  ['sale_lines', 'tax_class', 'VARCHAR(8) NULL'],
 ];
 
 // The tables and columns. Checked only when they changed since the last start (a fingerprint is kept in settings), so a

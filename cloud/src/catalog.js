@@ -4,7 +4,7 @@ const { paise, milli, rateBp, rs, qtyDb, qtyStr, nowIST, todayIST, UserError } =
 const { audit } = require('./auth');
 
 const UNITS = ['pcs', 'kg'];
-const TAX_CLASSES = ['unset', 'taxable', 'exempt', 'nil'];
+const TAX_CLASSES = ['unset', 'taxable', 'exempt', 'nil', 'nongst'];   // GSTR-1: taxable → B2B / B2C; exempt, nil, nongst → table 8
 
 // Everything the counter needs to bill offline-fast: active items and their barcodes. Cached by the browser
 // and refreshed when `version` changes.
@@ -260,6 +260,15 @@ async function save(data, user) {
   // GST (rate, type, HSN) is the owner's: a product staff add gets "Not set yet" for the owner to fill in, and staff cannot change it
   const ownGst = require('./auth').can(user, 'gst');
   if (!ownGst && !Number(data.id)) { gst = 0; taxClass = 'unset'; hsn = ''; }
+  // a new or changed HSN must be one the GST portal takes (GSTR-1 table 12); an HSN already saved is left as it is
+  if (ownGst && hsn) {
+    const before = Number(data.id) ? await db.one('SELECT hsn FROM items WHERE id=?', [Number(data.id)]) : null;
+    if (!before || String(before.hsn || '') !== hsn) {
+      const gstMod = require('./gst');
+      const why = gstMod.hsnProblem(hsn, (await gstMod.prefs()).hsn_digits);
+      if (why) throw new UserError(`HSN ${hsn}: ${why}. Pick it from the list under the HSN box, or leave it empty for now.`);
+    }
+  }
   const active = data.active === undefined ? price !== null : !!data.active;
   if (active && price === null) throw new UserError('Enter a selling price before the product can be sold.');
   const plu = String(data.plu || '').trim() || null;

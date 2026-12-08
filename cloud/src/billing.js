@@ -279,12 +279,16 @@ async function checkout(user, body) {
       const billNo = `${series}/${String(seq).padStart(3, '0')}`;
       if (billNo.length > 16) throw new UserError('Bill numbers may have at most 16 characters (GST rule). Choose a shorter bill number prefix in Settings.');
 
+      // A customer with a GSTIN gets a B2B tax invoice: their GSTIN and name are kept on the bill as printed (GSTR-1 table 4A).
+      const buyer = customerId ? await q.one('SELECT name, gstin FROM customers WHERE id=?', [customerId]) : null;
+      const buyerGstin = buyer && buyer.gstin ? buyer.gstin : '';
+
       // An online order's bill is the GST invoice that goes in the bag; its goods stay reserved and leave the stock
       // at "Process completed" (stock_pending=1 until then).
       const sale = await q(`INSERT INTO sales (bill_no, client_uuid, business_date, created_at, shift_id, counter, cashier_id, customer_id,
-        gross, discount, total, order_id, points_earned, points_used, stock_pending) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        gross, discount, total, order_id, points_earned, points_used, stock_pending, buyer_gstin, buyer_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [billNo, uuid, bdate, now, shift.id, counter, user.id, customerId, rs(gross), rs(discount), rs(total), order ? order.id : null,
-          pointsEarned, pointsUsed, order ? 1 : 0]);
+          pointsEarned, pointsUsed, order ? 1 : 0, buyerGstin, buyerGstin ? String(buyer.name || '').slice(0, 100) : '']);
       const id = sale.insertId;
       if (pointsUsed) await loyalty.post(q, { customerId, kind: 'redeem', points: -pointsUsed, ref: billNo, saleId: id, userId: user.id, at: now });
       if (pointsEarned) await loyalty.post(q, { customerId, kind: 'earn', points: pointsEarned, ref: billNo, saleId: id, userId: user.id, at: now });
@@ -300,11 +304,12 @@ async function checkout(user, body) {
       for (const c of calc) {
         const taken = c.item.sku === DELIVERY_SKU || order ? [] : await catalog.issue(q, c.item, c.p.qty, { kind: 'sale', ref: billNo, user });
         const cost = taken.reduce((s, t) => s + Math.round(Number(t.unit_cost) * t.qty / 10), 0);   // paise
+        // the HSN and GST type as billed go with the line: later changes to the product do not move old bills in GST returns
         const line = await q(`INSERT INTO sale_lines (sale_id, item_id, sku, name, name_ta, unit, qty, list_price, rate, mrp, gross, discount,
-          discount_note, net, gst_rate, taxable, cgst, sgst, cost, approved_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          discount_note, net, gst_rate, taxable, cgst, sgst, cost, approved_by, hsn, tax_class) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [id, c.item.id, c.item.sku, c.item.name, c.item.name_ta, c.item.unit, qtyDb(c.p.qty), rs(c.list), rs(c.rate), c.mrp,
           rs(c.gross), rs(c.p.disc), c.p.note, rs(c.net), rs(c.bp), rs(c.tax.taxable), rs(c.tax.cgst), rs(c.tax.sgst), rs(cost),
-          c.p.approver]);
+          c.p.approver, String(c.item.hsn || ''), String(c.item.tax_class || 'unset')]);
         for (const t of taken) {
           await q('INSERT INTO sale_lot_allocs (line_id, lot_id, qty, unit_cost) VALUES (?,?,?,?)', [line.insertId, t.lot_id, qtyDb(t.qty), t.unit_cost]);
         }
@@ -369,6 +374,7 @@ async function receipt(saleId) {
   return {
     id: s.id, bill_no: s.bill_no, uuid: s.client_uuid, at: s.created_at, counter: s.counter, cashier: s.cashier,
     customer: s.customer_id ? { name: s.customer_name, phone: s.customer_phone, points: s.customer_points } : null,
+    buyer_gstin: s.buyer_gstin || '', buyer_name: s.buyer_name || '',
     points_earned: s.points_earned, points_used: s.points_used,
     gross: s.gross, discount: s.discount, total: s.total, print_count: s.print_count, order_id: s.order_id,
     returned: (await db.one('SELECT SUM(total) t FROM sale_returns WHERE sale_id=?', [saleId])).t || null,
@@ -401,7 +407,9 @@ async function setCustomer(saleId, cu, user) {
     if (!customerId) throw new UserError('Choose the customer.');
     const lr = loyalty.rules(await settings.load());
     const pts = loyalty.pointsFor(paise(s.total), lr);
-    await q('UPDATE sales SET customer_id=?, points_earned=? WHERE id=?', [customerId, pts, s.id]);
+    const buyer = await q.one('SELECT name, gstin FROM customers WHERE id=?', [customerId]);   // a GST customer: the bill becomes B2B
+    await q('UPDATE sales SET customer_id=?, points_earned=?, buyer_gstin=?, buyer_name=? WHERE id=?',
+      [customerId, pts, buyer.gstin || '', buyer.gstin ? String(buyer.name || '').slice(0, 100) : '', s.id]);
     if (pts) await loyalty.post(q, { customerId, kind: 'earn', points: pts, ref: s.bill_no, saleId: s.id, userId: user.id, at: nowIST() });
     await audit({ user_id: user.id, action: 'bill_customer', summary: `${s.bill_no}: customer added after the sale` }, q);
   });
@@ -432,7 +440,7 @@ async function findCustomers(text) {
   text = String(text || '').trim().slice(0, 40);
   if (!text) return [];
   const digits = text.replace(/\D/g, '');
-  return db.query(`SELECT id, name, phone, points, credit_limit, (SELECT COALESCE(SUM(amount),0) FROM customer_ledger WHERE customer_id=customers.id) balance
+  return db.query(`SELECT id, name, phone, points, credit_limit, gstin, (SELECT COALESCE(SUM(amount),0) FROM customer_ledger WHERE customer_id=customers.id) balance
     FROM customers WHERE name LIKE ? ${digits.length >= 3 ? 'OR phone LIKE ?' : ''}
     ORDER BY name LIMIT 15`, digits.length >= 3 ? [`%${text}%`, `%${digits}%`] : [`%${text}%`]);
 }

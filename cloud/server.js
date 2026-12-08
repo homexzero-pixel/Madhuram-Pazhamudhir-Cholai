@@ -223,6 +223,9 @@ function startJobs() {
   quiet(stock.refreshStats());
   setInterval(() => quiet(stock.refreshStats()), 10 * 60000).unref();
   setInterval(() => quiet(events.cleanup()), 24 * 3600000).unref();
+  // GSTR-1 reminder by email on the 1st, 6th and 9th of the month until it is marked filed (needs email set up)
+  setInterval(() => quiet(require('./src/gst').remindTick()), 3600000).unref();
+  setTimeout(() => quiet(require('./src/gst').remindTick()), 90000).unref();
 }
 
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));

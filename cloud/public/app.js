@@ -512,6 +512,8 @@ async function route() {
   } finally {
     clearTimeout(wait);
   }
+  // the owner's reminder to file GSTR-1 (gst.js): a bar from the 1st of the month until it is marked filed
+  if (App.routeTok === tok && typeof gstBar === 'function') gstBar(target).catch(() => {});
 }
 window.addEventListener('hashchange', route);
 // a product photo missing on the server: the screen shows "no photo" instead of a broken picture
@@ -678,6 +680,7 @@ function receiptHtml(b) {
     <div class="rb-b">Bill No: ${esc(b.bill_no)}${b.print_count > 0 ? ' (DUPLICATE)' : ''}</div>
     <div class="rb-b">Date :${esc(billDate(b.at))}</div>
     ${b.customer ? `<div>Customer : ${esc(b.customer.name)} ${esc(b.customer.phone || '')}</div>` : ''}
+    ${b.buyer_gstin ? `<div class="rb-b">Buyer GSTIN:${esc(b.buyer_gstin)}</div>` : ''}
     <div class="rb-rule"></div>
     <table class="rb-t">${RB_COLS}<thead><tr><th class="l" colspan="2">No&nbsp; Product</th><th>Qty</th><th>GST%</th><th>Rate</th><th>Amount</th></tr></thead>
       <tbody>${items}</tbody></table>
@@ -935,6 +938,48 @@ function countByScan(onDone) {
   });
 }
 
+// HSN box: type the code or a word (tomato, rice, soap…) and pick from the GST portal's HSN list; the name of the code shows
+// under the box, or a warning when the GST portal would not take it (GSTR-1 table 12 needs a code from its list).
+function hsnPicker(input, help, pick, nameOf, onPick) {
+  let timer = 0;
+  let seq = 0;
+  const find = async (q) => (q.length < 2 ? [] : (await api(`/gst/hsn?q=${encodeURIComponent(q)}`).catch(() => ({ list: [] }))).list);
+  const showList = (list) => {
+    pick.innerHTML = list.slice(0, 10).map((x) => `<button type="button" data-h="${esc(x.hsn)}"><b>${esc(x.hsn)}</b><span>${esc(x.name)}</span></button>`).join('');
+    pick.hidden = !list.length;
+    $$('[data-h]', pick).forEach((b) => b.addEventListener('click', () => { input.value = b.dataset.h; pick.hidden = true; update(false); input.focus(); if (onPick) onPick(b.dataset.h); }));
+  };
+  const byName = async () => {
+    const words = String(nameOf() || '').toUpperCase().split(/[^A-Z]+/).filter((w) => w.length >= 3);
+    for (const q of [words.join(' '), ...words]) {
+      const list = q ? await find(q) : [];
+      if (list.length) { showList(list); return; }
+    }
+    help.innerHTML = '<span class="muted">Nothing found by the name. Type the HSN code or another word.</span>';
+  };
+  async function update(withList) {
+    const v = input.value.trim();
+    const my = ++seq;
+    if (!v) {
+      pick.hidden = true;
+      help.innerHTML = '<button type="button" class="linkish" data-find>Find the HSN by the product name</button>';
+      $('[data-find]', help).addEventListener('click', byName);
+      return;
+    }
+    const list = await find(v);
+    if (my !== seq) return;                       // a newer key press is on its way
+    const exact = list.find((x) => x.hsn === v);
+    help.innerHTML = !/^\d+$/.test(v) ? '<span class="muted">Pick the code from the list.</span>'
+      : exact ? `<span class="ok">${esc(exact.name)}</span>`
+        : v.length < 4 ? '<span class="muted">An HSN code has 4, 6 or 8 digits.</span>'
+          : '<span class="bad">Not in the GST portal\'s HSN list. Pick a code from the list.</span>';
+    if (withList) showList(list.filter((x) => x.hsn !== v));
+  }
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => update(true), 250); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pick.hidden) { e.stopPropagation(); e.preventDefault(); pick.hidden = true; } });
+  update(false);
+}
+
 // Add / edit a product. Also used at the counter for an unknown barcode (`preset.barcode`). onSaved(item) is called after saving.
 async function productDialog(id, onSaved, preset = {}) {
   let item = { name: '', name_ta: '', unit: 'pcs', price: '', mrp: '', gst_rate: '0', tax_class: 'unset', hsn: '', plu: '', reorder_level: '0',
@@ -960,8 +1005,9 @@ async function productDialog(id, onSaved, preset = {}) {
       <p class="small muted" id="xphelp" style="margin:4px 0 0"></p>
       ${can('gst') ? '' : '<p class="small muted" style="margin:10px 0 0">GST is set by the owner. New products start as "Not set yet".</p>'}
       <div class="grid3"><div><label>GST %</label><select name="gst_rate" ${can('gst') ? '' : 'disabled'}>${['0', '5', '12', '18', '28', '40', '3', '0.25'].map((g) => `<option ${Number(item.gst_rate) === Number(g) ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
-        <div><label>GST type</label><select name="tax_class" ${can('gst') ? '' : 'disabled'}>${[['unset', 'Not set yet'], ['taxable', 'Taxable'], ['exempt', 'Exempt'], ['nil', 'Nil-rated']].map(([v, l]) => `<option value="${v}" ${item.tax_class === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div><label>HSN</label><input name="hsn" value="${esc(item.hsn)}" ${can('gst') ? '' : 'disabled'}></div></div>
+        <div><label>GST type</label><select name="tax_class" ${can('gst') ? '' : 'disabled'}>${[['unset', 'Not set yet'], ['taxable', 'Taxable'], ['exempt', 'Exempt (fresh vegetables, fruits, milk…)'], ['nil', 'Nil-rated (0 %)'], ['nongst', 'Non-GST (outside GST)']].map(([v, l]) => `<option value="${v}" ${item.tax_class === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div><label>HSN</label><input name="hsn" value="${esc(item.hsn)}" autocomplete="off" placeholder="Code, or type: tomato" ${can('gst') ? '' : 'disabled'}></div></div>
+      ${can('gst') ? '<div id="hsnhelp" class="small hsn-help"></div><div id="hsnpick" class="hsn-pick" hidden></div>' : ''}
       <div class="grid3"><div><label>Category</label><input name="cat" value="${esc(item.cat)}" list="catlist"></div>
         <div><label>PLU (loose items)</label><input name="plu" inputmode="numeric" value="${esc(item.plu)}"></div>
         <div><label>Low stock alert when stock ≤</label><input name="reorder_level" inputmode="decimal" value="${esc(item.reorder_level)}"></div></div>
@@ -995,6 +1041,7 @@ async function productDialog(id, onSaved, preset = {}) {
   };
   ['price', 'cost', 'unit'].forEach((n) => pf[n].addEventListener(n === 'unit' ? 'change' : 'input', profit));
   profit();
+  if (can('gst') && editable) hsnPicker(pf.hsn, $('#hsnhelp', d), $('#hsnpick', d), () => pf.name.value);
   if ($('#phf', d)) $('#phf', d).addEventListener('change', (e) => submitting(null, async () => {
     const file = e.target.files[0];
     if (!file) return;

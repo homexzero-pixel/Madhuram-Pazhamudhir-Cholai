@@ -331,7 +331,7 @@ test('counter changes: customer added after the sale, today\'s prices with offer
   const csv = await fetch(`${base}/api/customers/export`, { headers: { Cookie: owner.cookie } });
   assert.match(csv.headers.get('content-disposition'), /customers_/);
   const text = await csv.text();
-  assert.match(text, /^﻿?Name,Mobile,Email,Address,Points,Owes,Bills,Spent/);
+  assert.match(text, /^﻿?Name,Mobile,Email,Address,GSTIN,Points,Owes,Bills,Spent/);
   assert.match(text, /Ravi,9840055566/);
   assert.equal((await fetch(`${base}/api/customers/export`, { headers: { Cookie: cashier.cookie } })).status, 403);
   // low stock: below the alert level, and selling with no stock
