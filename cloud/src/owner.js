@@ -30,17 +30,35 @@ async function priceList({ cat = '', q = '', board = '' } = {}) {
   if (q) { where.push('(i.name LIKE ? OR i.name_ta LIKE ? OR i.sku=? OR i.id IN (SELECT item_id FROM barcodes WHERE code=?))'); args.push(`%${q}%`, `%${q}%`, q, q); }
   const today = todayIST();
   const items = await db.query(`SELECT i.id, i.name, i.name_ta, i.unit, i.price, i.mrp, i.on_hand, i.reserved, i.active, c.name cat,
-      (i.price_at >= '${todayIST()} 00:00:00') changed_today,
+      i.show_per_g, i.show_per_pcs, i.board_price, (i.price_at >= '${todayIST()} 00:00:00') changed_today,
       IF(i.offer_price IS NOT NULL AND ? BETWEEN COALESCE(i.offer_from, '2000-01-01') AND COALESCE(i.offer_to, '2999-12-31'), i.offer_price, NULL) offer
     FROM items i LEFT JOIN categories c ON c.id=i.category_id WHERE ${where.join(' AND ')} ORDER BY ${board ? 'changed_today DESC, ' : ''}c.name, i.name LIMIT 600`, [today, ...args]);
   const cats = await db.query(`SELECT DISTINCT c.name FROM categories c JOIN items i ON i.category_id=c.id WHERE i.active=1 ORDER BY c.name`);
   const always = await sections.alwaysIds();         // vegetables, fruits, dairy: online with a price alone (no stock count needed)
-  return { items: items.map(({ reserved, ...i }) => ({ ...i, on_hand: qtyStr(milli(i.on_hand)), always: always.has(i.id),
-    online: !!(i.active && Number(i.price) > 0 && (always.has(i.id) || milli(i.on_hand) - milli(reserved) > 0)) })), cats: cats.map((c) => c.name) };
+  // the product's other selling prices (Products → Add another selling price), changed here too and shown on the Price board
+  const more = new Map();
+  if (items.length) {
+    for (const x of await db.query(`SELECT id, item_id, price, mrp, label FROM item_prices WHERE item_id IN (?) ORDER BY item_id, sort, id`, [items.map((i) => i.id)])) {
+      if (!more.has(x.item_id)) more.set(x.item_id, []);
+      more.get(x.item_id).push({ id: x.id, price: x.price, mrp: x.mrp, label: x.label || '' });
+    }
+  }
+  return { items: items.map(({ reserved, show_per_g: perG, show_per_pcs: perPcs, board_price: bp, ...i }) => {
+    const prices = more.get(i.id) || [];
+    return { ...i, on_hand: qtyStr(milli(i.on_hand)), always: always.has(i.id),
+      online: !!(i.active && Number(i.price) > 0 && (always.has(i.id) || milli(i.on_hand) - milli(reserved) > 0)),
+      per_g: Number(perG) || 1000, per_pcs: Number(perPcs) || 1, prices,
+      // the Price board shows: 'main' (the first price), 'all' (every price, one card each) or one other price (its id)
+      board: !prices.length ? 'main' : bp === 'all' ? 'all' : prices.some((x) => String(x.id) === bp) ? Number(bp) : 'main' };
+  }), cats: cats.map((c) => c.name) };
 }
 
-// Each change: { id, unit?, price?, offer?, stock? }. unit: sold by 'kg' or by the piece ('pcs'). Price and offer per kg (or piece);
-// the offer is for today only ('' removes it); stock is what is on the shelf now, in kg (or pieces).
+// Each change: { id, unit?, per?, price?, offer?, xp?, board?, stock? }. unit: sold by 'kg' or by the piece ('pcs'). Price and
+// offer per kg (or piece); the offer is for today only ('' removes it); stock is what is on the shelf now, in kg (or pieces).
+// per: the weight in grams (sold by kg) or the number of pieces (by the piece) the price is typed for on Today's prices and
+// shown for on the Price board: ₹20 per 250 g, ₹10 per 3 pieces. The prices themselves are still saved per kg / per piece.
+// xp: the product's other selling prices, [{ pid, price }] per kg / piece. board: which price the Price board shows
+// ('main', 'all' or the id of another price).
 async function savePrices(changes, user) {
   if (!Array.isArray(changes) || !changes.length) throw new UserError('Nothing was changed.');
   const has = (v) => v !== undefined && v !== null && String(v).trim() !== '';
@@ -50,13 +68,36 @@ async function savePrices(changes, user) {
     const now = nowIST();
     const today = todayIST();
     for (const ch of changes.slice(0, 500)) {
-      const it = await q.one('SELECT id, name, unit, price, mrp, offer_price, offer_from, offer_to FROM items WHERE id=? FOR UPDATE', [ch.id]);
+      const it = await q.one(`SELECT id, name, unit, price, mrp, offer_price, offer_from, offer_to, show_per_g, show_per_pcs, board_price
+        FROM items WHERE id=? FOR UPDATE`, [ch.id]);
       if (!it) continue;
+      const more = await q('SELECT id, price, mrp, label FROM item_prices WHERE item_id=? ORDER BY sort, id FOR UPDATE', [it.id]);
+      const unit = ch.unit === 'kg' || ch.unit === 'pcs' ? ch.unit : it.unit;
+      if (has(ch.per)) {
+        const per = Number(ch.per);
+        if (unit === 'kg' ? !(Number.isInteger(per) && per >= 10 && per <= 50000) : !(Number.isInteger(per) && per >= 1 && per <= 100)) {
+          throw new UserError(`${it.name}: ${unit === 'kg' ? 'type the weight in grams, 10 to 50000 (1 kg = 1000 g)' : 'type the number of pieces, 1 to 100'}.`);
+        }
+        const col = unit === 'kg' ? 'show_per_g' : 'show_per_pcs';
+        if ((Number(it[col]) || (unit === 'kg' ? 1000 : 1)) !== per) {
+          await q(`UPDATE items SET ${col}=?, updated_at=?, price_at=? WHERE id=?`, [per, now, now, it.id]);
+          n += 1;
+        }
+      }
+      if (ch.board !== undefined) {
+        const b = ch.board === 'all' ? 'all' : more.some((x) => x.id === Number(ch.board)) ? String(Number(ch.board)) : null;
+        if ((it.board_price || null) !== b) { await q('UPDATE items SET board_price=?, updated_at=? WHERE id=?', [b, now, it.id]); n += 1; }
+      }
       let price = it.price === null ? null : paise(it.price);
       if ((ch.unit === 'kg' || ch.unit === 'pcs') && ch.unit !== it.unit) {      // sold by kg ↔ by the piece
-        await q('UPDATE items SET unit=?, updated_at=?, price_at=? WHERE id=?', [ch.unit, now, now, it.id]);
+        // an MRP was for 1 kg (or 1 piece) and does not hold the new way: it is taken off (the shop and the Price board
+        // would show ₹100 a kg as the MRP of one lemon)
+        await q('UPDATE items SET unit=?, mrp=NULL, updated_at=?, price_at=? WHERE id=?', [ch.unit, now, now, it.id]);
+        if (more.some((x) => x.mrp !== null)) await q('UPDATE item_prices SET mrp=NULL WHERE item_id=?', [it.id]);
         await audit({ user_id: user.id, action: 'price_change',
-          summary: `${it.name}: now sold ${ch.unit === 'kg' ? 'by kg' : 'by the piece'} (was ${it.unit === 'kg' ? 'by kg' : 'by the piece'}), ₹${it.price ?? '-'} (today's prices)` }, q);
+          summary: `${it.name}: now sold ${ch.unit === 'kg' ? 'by kg' : 'by the piece'} (was ${it.unit === 'kg' ? 'by kg' : 'by the piece'}), ₹${it.price ?? '-'}${it.mrp !== null ? `, MRP ₹${it.mrp} taken off` : ''} (today's prices)` }, q);
+        it.mrp = null;
+        for (const x of more) x.mrp = null;
         n += 1;
       }
       if (has(ch.price)) {
@@ -79,6 +120,32 @@ async function savePrices(changes, user) {
           await q('UPDATE items SET offer_price=?, offer_from=?, offer_to=?, updated_at=?, price_at=? WHERE id=?', [rs(o), today, today, now, now, it.id]);
           await audit({ user_id: user.id, action: 'offer', summary: `${it.name}: today's offer ₹${rs(o)} (price ₹${rs(price)})` }, q);
           n += 1;
+        }
+      }
+      if (Array.isArray(ch.xp)) {                 // the other selling prices, checked like Products → Add another selling price
+        for (const x of ch.xp) {
+          const row = more.find((m) => m.id === Number(x && x.pid));
+          if (!row || !has(x.price)) continue;
+          const name = `${it.name} (${row.label || `price ${more.indexOf(row) + 2}`})`;
+          const p = paise(x.price, 'price');
+          if (p === null || p <= 0) throw new UserError(`${name}: enter a price above zero.`);
+          const m = row.mrp !== null ? paise(row.mrp) : it.mrp !== null && Number(it.mrp) > 0 ? paise(it.mrp) : null;
+          if (m !== null && p > m) throw new UserError(`${name}: ₹${rs(p)} is more than MRP ₹${rs(m)}.`);
+          if (paise(row.price) !== p) {
+            await q('UPDATE item_prices SET price=? WHERE id=?', [rs(p), row.id]);
+            await q('UPDATE items SET updated_at=?, price_at=? WHERE id=?', [now, now, it.id]);
+            await audit({ user_id: user.id, action: 'price_change', summary: `${name}: ₹${row.price} → ₹${rs(p)} (today's prices)` }, q);
+            row.price = rs(p);
+            n += 1;
+          }
+        }
+      }
+      if (more.length && (has(ch.price) || (Array.isArray(ch.xp) && ch.xp.length))) {   // billing shows every price to choose from: no two the same
+        const seen = new Map([[`${price}|${it.mrp === null ? '' : paise(it.mrp)}`, 'the first price']]);
+        for (const [k, x] of more.entries()) {
+          const key = `${paise(x.price)}|${x.mrp !== null ? paise(x.mrp) : it.mrp === null ? '' : paise(it.mrp)}`;
+          if (seen.has(key)) throw new UserError(`${it.name}: ${x.label || `price ${k + 2}`} (₹${rs(paise(x.price))}) is the same as ${seen.get(key)}. Change one of them.`);
+          seen.set(key, x.label || `price ${k + 2}`);
         }
       }
       if (has(ch.stock)) counts.push({ item_id: it.id, count: String(ch.stock) });

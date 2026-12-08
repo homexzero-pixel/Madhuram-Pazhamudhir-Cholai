@@ -670,54 +670,70 @@ App.views.owner = async (main) => {
   if (tab === 'prices') await todaysPrices(body);
   if (tab === 'board') {
     // Price board: every product as a big card; tick the ones to print; they print one after another on the bill printer.
-    // The price is today's price as saved on Today's prices (today's offer when there is one), per kg for a product weighed
-    // at the counter, read fresh from the shop every time this tab opens and again when printing.
+    // The price is today's price as saved on Today's prices (today's offer when there is one), for the weight or the pieces
+    // chosen there (₹20 per 250 g, ₹10 per 3 pieces, per piece), read fresh from the shop every time this tab opens and
+    // again when printing. A product with two or more prices has a card for each price chosen on Today's prices (both
+    // Tomato prices: two Tomato cards), each with the price's name.
     const fmt = (v) => (v % 1 ? v.toFixed(2) : v.toFixed(0));
-    const priceOf = (i) => {
-      const now = Number(i.offer !== null && i.offer !== undefined && Number(i.offer) > 0 ? i.offer : i.price);
-      const was = Number(i.offer) > 0 ? Number(i.price) : null;
-      return { now: fmt(now), was: was ? fmt(was) : null, unit: i.unit === 'kg' ? '/kg' : '' };
+    const cardsOf = (i, every) => {
+      const per = PerPrice.of(i);
+      const show = (v) => (v === null || v === undefined || v === '' || Money.paise(v) === null ? null : PerPrice.forPer(Money.paise(v), per) / 100);
+      const card = (x) => {
+        const offer = !x && Number(i.offer) > 0;
+        const base = show(x ? x.price : i.price);
+        const mrp = show(x ? (x.mrp ?? i.mrp) : i.mrp);
+        return { key: x ? `${i.id}:${x.id}` : String(i.id), i, now: fmt(offer ? show(i.offer) : base), was: offer ? fmt(base) : null,
+          // MRP and the saving: packed goods (sold by the piece) only; produce weighed at the counter has no MRP
+          mrp: i.unit !== 'kg' && !offer && mrp && base && mrp > base ? { mrp: fmt(mrp), save: fmt(Math.round((mrp - base) * 100) / 100) } : null,
+          unit: PerPrice.label(per), label: x ? x.label : '',
+          tag: x ? x.label || `Price ${i.prices.indexOf(x) + 2}` : i.prices.length && (every || i.board !== 'main') ? 'Price 1' : '' };
+      };
+      const one = i.prices.find((x) => x.id === i.board);
+      return (every || i.board === 'all' ? [null, ...i.prices] : one ? [one] : [null]).filter((x) => (x ? Number(x.price) > 0 : Number(i.price) > 0)).map(card);
     };
     const cat = decodeURIComponent(hashParam('cat') || '');
     const q = decodeURIComponent(hashParam('q') || '');
     // without a category or search: the Today's prices list plus every product added or changed today (any section)
     const { items, cats } = await api(`/owner/prices?cat=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}&board=1`);
-    const fresh = items.filter((i) => i.changed_today && i.price);
-    const picked = new Set(JSON.parse(sessionStorage.getItem('mpc_board') || '[]'));
+    const cards = items.flatMap((i) => cardsOf(i, false));
+    const fresh = cards.filter((c) => c.i.changed_today);
+    const picked = new Set(JSON.parse(sessionStorage.getItem('mpc_board') || '[]').map(String));
     body.innerHTML = `<div class="row" style="margin-bottom:10px">
       <input id="bfind" placeholder="Scan barcode or type a name, Enter" value="${esc(q)}" style="max-width:260px">
       <select id="bcat" style="max-width:220px"><option value="">Fruit & vegetables</option>${cats.map((c) => `<option ${c === cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
       <button id="ball">Select all shown</button>${fresh.length ? `<button id="btoday">Select updated today (${fresh.length})</button>` : ''}<button id="bnone">Clear</button>
-      <button class="primary big" id="bprint">${ico('printer')} Print selected (<span id="bn">0</span>)</button></div>
-      <p class="small muted" style="margin:0 0 8px">Products added or changed today on Today's prices come first${fresh.length ? ` (${fresh.length} today)` : ''}.</p>
-      <div class="boards">${items.filter((i) => i.price).map((i) => `<button class="board ${picked.has(i.id) ? 'on' : ''}" data-id="${i.id}">
-        ${i.changed_today ? '<span class="pill" style="position:absolute;top:6px;right:6px;font-size:.7rem">Updated today</span>' : ''}<span class="bn">${esc(i.name)}</span><span class="bt ta">${esc(i.name_ta)}</span>
-        <span class="bp">₹${esc(priceOf(i).now)}<small>${esc(priceOf(i).unit)}</small>${priceOf(i).was ? `<small class="muted"> (was ₹${esc(priceOf(i).was)})</small>` : ''}</span></button>`).join('') || '<p class="muted">Nothing found.</p>'}</div>`;
+      <button class="primary big" id="bprint">${ico('printer')}<span>Print selected (<span id="bn">0</span>)</span></button></div>
+      <p class="small muted" style="margin:0 0 8px">Products added or changed today on Today's prices come first${fresh.length ? ` (${fresh.length} today)` : ''}.
+        The weight or pieces (per kg, per 250 g, per piece) and which prices get a card are chosen on Today's prices.</p>
+      <div class="boards">${cards.map((c) => `<button class="board ${picked.has(c.key) ? 'on' : ''}" data-key="${c.key}">
+        ${c.i.changed_today ? '<span class="pill" style="position:absolute;top:6px;right:6px;font-size:.7rem">Updated today</span>' : ''}<span class="bn">${esc(c.i.name)}</span><span class="bt ta">${esc(c.i.name_ta)}</span>
+        ${c.tag ? `<span class="bl">${esc(c.tag)}</span>` : ''}
+        <span class="bp">₹${esc(c.now)}<small> ${esc(c.unit)}</small></span>${c.was ? `<span class="small muted">Today's offer (was ₹${esc(c.was)})</span>` : ''}</button>`).join('') || '<p class="muted">Nothing found.</p>'}</div>`;
     const count = () => { $('#bn').textContent = picked.size; sessionStorage.setItem('mpc_board', JSON.stringify([...picked])); };
     $$('.board', body).forEach((b) => b.addEventListener('click', () => {
-      const id = Number(b.dataset.id);
-      if (picked.has(id)) picked.delete(id); else picked.add(id);
+      if (picked.has(b.dataset.key)) picked.delete(b.dataset.key); else picked.add(b.dataset.key);
       b.classList.toggle('on'); count();
     }));
-    $('#ball').addEventListener('click', () => { $$('.board', body).forEach((b) => { picked.add(Number(b.dataset.id)); b.classList.add('on'); }); count(); });
-    if ($('#btoday')) $('#btoday').addEventListener('click', () => { for (const i of fresh) picked.add(i.id); $$('.board', body).forEach((b) => b.classList.toggle('on', picked.has(Number(b.dataset.id)))); count(); });
+    $('#ball').addEventListener('click', () => { $$('.board', body).forEach((b) => { picked.add(b.dataset.key); b.classList.add('on'); }); count(); });
+    if ($('#btoday')) $('#btoday').addEventListener('click', () => { for (const c of fresh) picked.add(c.key); $$('.board', body).forEach((b) => b.classList.toggle('on', picked.has(b.dataset.key))); count(); });
     $('#bnone').addEventListener('click', () => { picked.clear(); $$('.board', body).forEach((b) => b.classList.remove('on')); count(); });
     $('#bcat').addEventListener('change', (e) => { location.hash = `#/owner?tab=board&cat=${encodeURIComponent(e.target.value)}`; });
     $('#bfind').addEventListener('keydown', (e) => { if (e.key === 'Enter') location.hash = `#/owner?tab=board&q=${encodeURIComponent(e.target.value.trim())}`; });
     $('#bprint').addEventListener('click', async () => {
       if (!picked.size) { toast('Tap the products to print first.', true); return; }
-      // the latest prices at the moment of printing (also for products ticked in another category)
+      // the latest prices at the moment of printing (also for cards ticked in another category)
       const all = new Map();
-      try { for (const i of (await api(`/owner/prices?cat=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}&board=1`)).items) all.set(i.id, i); } catch (_) { for (const i of items) all.set(i.id, i); }
-      for (const id of [...picked].filter((x) => !all.has(x))) {
-        try { const r = await api(`/owner/prices?q=${encodeURIComponent((await api(`/products/${id}`)).item.name)}`); const f = r.items.find((x) => x.id === id); if (f) all.set(id, f); } catch (_) { /* removed */ }
+      const add = (list) => { for (const i of list) for (const c of cardsOf(i, true)) all.set(c.key, c); };
+      try { add((await api(`/owner/prices?cat=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}&board=1`)).items); } catch (_) { add(items); }
+      for (const id of new Set([...picked].filter((k) => !all.has(k)).map((k) => Number(k.split(':')[0])))) {
+        try { const r = await api(`/owner/prices?q=${encodeURIComponent((await api(`/products/${id}`)).item.name)}`); add(r.items.filter((x) => x.id === id)); } catch (_) { /* removed */ }
       }
       const date = new Date().toLocaleDateString('en-IN');
-      $('#print-area').innerHTML = [...picked].map((id) => all.get(id)).filter(Boolean).map((i) => `<div class="pricelabel">
-        <div class="pl-shop">${esc(App.settings.name)}</div><div class="pl-name">${esc(i.name)}</div><div class="pl-ta ta">${esc(i.name_ta)}</div>
-        <div class="pl-price">₹${esc(priceOf(i).now)}${priceOf(i).unit ? `<span>${esc(priceOf(i).unit)}</span>` : ''}</div>
-        ${priceOf(i).was ? `<div class="pl-mrp">Today's offer · was ₹${esc(priceOf(i).was)}</div>`
-    : i.mrp && Number(i.mrp) > Number(i.price) ? `<div class="pl-mrp">MRP ₹${esc(Number(i.mrp).toFixed(0))} · Save ₹${esc((Number(i.mrp) - Number(i.price)).toFixed(0))}</div>` : ''}
+      $('#print-area').innerHTML = [...picked].map((k) => all.get(k)).filter(Boolean).map((c) => `<div class="pricelabel">
+        <div class="pl-shop">${esc(App.settings.name)}</div><div class="pl-name">${esc(c.i.name)}</div><div class="pl-ta ta">${esc(c.i.name_ta)}</div>
+        ${c.label ? `<div class="pl-tag">${esc(c.label)}</div>` : ''}
+        <div class="pl-price">₹${esc(c.now)}</div><div class="pl-per">${esc(c.unit)}</div>
+        ${c.was ? `<div class="pl-mrp">Today's offer · was ₹${esc(c.was)}</div>` : c.mrp ? `<div class="pl-mrp">MRP ₹${esc(c.mrp.mrp)} · Save ₹${esc(c.mrp.save)}</div>` : ''}
         <div class="pl-date">${esc(date)}</div></div>`).join('');
       setTimeout(() => window.print(), 50);
     });
@@ -729,60 +745,183 @@ App.views.owner = async (main) => {
 };
 
 
+// ================================================================== Price for: the weight or the pieces a price is typed and shown for
+// Prices are saved per kg (a product weighed at the counter) or per piece. Today's prices lets the owner type them for
+// 1 kg, 500 g, 250 g, 100 g or any weight, for a piece or for a number of pieces (3 for ₹10); the Price board shows
+// them the same way. per = { mode: 'kg' | 'pcs', n: grams or pieces, custom: typed by hand (not one of the choices) }
+const PerPrice = {
+  of: (i) => {
+    const n = i.unit === 'kg' ? Number(i.per_g) || 1000 : Number(i.per_pcs) || 1;
+    return i.unit === 'kg' ? { mode: 'kg', n, custom: ![1000, 500, 250, 100].includes(n) } : { mode: 'pcs', n, custom: n !== 1 };
+  },
+  k: (per) => (per.mode === 'kg' ? per.n / 1000 : per.n),        // how many kg (or pieces) the price is for
+  // a price typed for `per` (paise) → per kg / per piece. Rounded down when it is for more than 1 kg or 1 piece, so a
+  // bill never charges more than the board says: ₹10 for 3 pieces is ₹3.33 a piece.
+  toUnit: (paise, per) => { const k = PerPrice.k(per); return k > 1 ? Math.floor(paise / k + 1e-9) : Math.round(paise / k); },
+  // a price per kg / per piece (paise) → for `per`. For more than 1 kg or 1 piece: the round figure that was typed
+  // (₹10 for 3 pieces, not ₹9.99), when there is one within what rounding down took off.
+  forPer: (unit, per) => {
+    const k = PerPrice.k(per);
+    const x = unit * k;
+    if (k <= 1) return Math.round(x);
+    for (const step of [100, 50, 10]) { const r = Math.ceil(x / step - 1e-9) * step; if (r - x < k - 1e-9) return r; }
+    return Math.ceil(x - 1e-9);
+  },
+  label: (per) => (per.mode === 'kg' ? (per.n === 1000 ? 'per kg' : per.n > 1000 ? `per ${Number((per.n / 1000).toFixed(3))} kg` : `per ${per.n} g`)
+    : per.n === 1 ? 'per piece' : `per ${per.n} pieces`),
+};
+const PER_CHOICES = [['kg:1000', 'per 1 kg'], ['kg:500', 'per 500 g'], ['kg:250', 'per 250 g'], ['kg:100', 'per 100 g'], ['kg:x', 'per other weight (g)'],
+  ['pcs:1', 'per piece'], ['pcs:x', 'per number of pieces']];
+
 // ================================================================== Today's prices: the price, today's offer and the stock on the shelf
 // The list loads once per category and switches in place (no page reload). What is typed is kept until Save, even when the
-// category is changed. No weights to choose: each weight of a product (Apple 1 kg, Apple 2 kg) is its own product with its
-// own barcode, so the price is for the product as it is sold (per kg for one weighed at the counter) and the stock is a count.
+// category is changed. Each price is typed for the weight or the pieces chosen next to it; choosing pieces for a product
+// weighed at the counter (or a weight for one sold by the piece) changes how it is sold, at the counters and online, after
+// Save. A product with two or more selling prices (Products → Add another selling price) has a drop-down: one of its
+// prices or all of them, each with its own box; the Price board prints a card for each price chosen here.
 async function todaysPrices(body) {
   const cache = new Map();
-  const pending = new Map();                     // id → { name, item, price?, offer?, stock? } as typed
+  const pending = new Map();      // id → { name, item, price?, offer?, stock?, xp?: { price id: typed }, per?, which? } as typed / chosen
   const saved = new Set();
   const state = { cat: '', q: '' };
   let catsShown = false;
+  let list = [];
   body.innerHTML = `<div class="row tp-bar">
       <input id="pfind" placeholder="Scan barcode or type a name, Enter" style="max-width:260px">
       <select id="pcat" style="max-width:250px"><option value="">Fruit & vegetables</option></select>
       ${can('products') ? '<button id="padd2">+ Add product</button>' : ''}
       <button class="primary" id="psave">Save changes <span id="pn"></span></button><span id="pmsg" class="small muted"></span></div>
-    <p class="small muted">Type the price, today's offer if any, and the stock on the shelf as a count (1, 2, 3).
-      Each weight is its own product with its own barcode (Apple 1 kg, Apple 2 kg). Enter goes to the next box.
-      Changed boxes turn <b class="bad">red</b>; after Save they turn <b class="ok">green</b>.</p>
+    <p class="small muted">Type the price for what is chosen under it: 1 kg, 500 g, 250 g, 100 g or another weight, a piece or a number of pieces
+      (choosing pieces for a weighed product sells it by the piece). A product with two or more prices has a drop-down: one price, or all of them;
+      the Price board prints a card for each. Enter goes to the next box. Changed boxes turn <b class="bad">red</b>; after Save they turn <b class="ok">green</b>.</p>
     <div id="ptable" class="tablewrap"></div>`;
   const count = () => { $('#pn').textContent = pending.size ? `(${pending.size})` : ''; };
-  const money = (v) => { const p = Money.paise(v); return p === null ? '' : Money.rs(p); };
-  const draw = (items) => {
-    if (!$('#ptable')) return;
-    $('#ptable').innerHTML = `<table class="tp"><tr><th>Product</th><th>Price ₹</th><th>Today's offer ₹</th><th>Stock on the shelf</th></tr>
-      ${items.map((i) => {
+  const perOf = (p, i) => p.per || PerPrice.of(i);
+  const whichOf = (p, i) => (p.which !== undefined ? p.which : i.board);
+  const nameOf = (i, x) => (x ? x.label || `Price ${i.prices.indexOf(x) + 2}` : 'Price 1');
+  const shownFor = (v, per) => { const p = v === null || v === undefined ? null : Money.paise(v); return p === null ? '' : Money.rs(PerPrice.forPer(p, per)); };
+  const modeNote = (i, per) => (per.mode !== (i.unit === 'kg' ? 'kg' : 'pcs')
+    ? `<span class="bad">After Save: sold ${per.mode === 'pcs' ? 'by the piece' : 'by weight (kg)'}. Check the price and the stock.${Number(i.mrp) > 0 ? ` The MRP (₹${esc(Money.rs(Money.paise(i.mrp)))} ${i.unit === 'kg' ? 'a kg' : 'a piece'}) is taken off.` : ''}</span>` : '');
+  const row = (i) => {
     const p = pending.get(i.id) || {};
-    const kg = i.unit === 'kg';
-    const price = p.price !== undefined ? p.price : money(i.price);
-    const offer = p.offer !== undefined ? p.offer : money(i.offer);
+    const per = perOf(p, i);
+    const which = whichOf(p, i);
+    const multi = i.prices.length > 0;
+    const one = typeof which === 'number' ? i.prices.find((x) => x.id === which) : null;
+    const shown = !multi || which === 'main' || (which !== 'all' && !one) ? [null] : which === 'all' ? [null, ...i.prices] : [one];
+    const box = (x) => {
+      const typed = x ? (p.xp || {})[x.id] : p.price;
+      return `<div class="tp-pr">${multi ? `<span class="tp-pl">${esc(nameOf(i, x))}</span>` : ''}<input class="tpi ${typed !== undefined ? 'changed' : ''}"
+        ${x ? `data-k="xp" data-pid="${x.id}"` : 'data-k="price"'} inputmode="decimal" value="${esc(typed !== undefined ? typed : shownFor(x ? x.price : i.price, per))}"
+        aria-label="${esc(`${i.name}: ${multi ? `${nameOf(i, x)}, ` : ''}price ₹`)}"></div>`;
+    };
+    const choice = per.custom ? `${per.mode}:x` : `${per.mode}:${per.n}`;
+    const perChanged = !!p.per && (per.mode !== (i.unit === 'kg' ? 'kg' : 'pcs') || per.n !== (per.mode === 'kg' ? i.per_g : i.per_pcs));
     return `<tr data-id="${i.id}" class="${saved.has(i.id) ? 'saved' : ''}"><td><b>${esc(i.name)}</b>${can('products') ? ` <button type="button" class="icon-btn danger tp-del" data-del="${i.id}" title="Delete: remove from sale" aria-label="Delete ${esc(i.name)}">${ico('trash')}</button>` : ''}<div class="small ta muted">${esc(i.name_ta)}</div>
-        <div class="small">${i.online ? '<span class="ok">In the online shop</span>' : `<span class="muted">Not online yet (needs ${i.always ? 'a price' : 'price and stock'})</span>`}</div></td>
-      <td><input class="tpi ${p.price !== undefined ? 'changed' : ''}" data-k="price" inputmode="decimal" value="${esc(price)}">${kg ? '<div class="small muted">per kg</div>' : ''}</td>
-      <td><input class="tpi ${p.offer !== undefined ? 'changed' : ''}" data-k="offer" inputmode="decimal" value="${esc(offer)}" placeholder="none"></td>
-      <td><input class="tpi ${p.stock !== undefined ? 'changed' : ''}" data-k="stock" inputmode="${kg ? 'decimal' : 'numeric'}" value="${esc(p.stock ?? '')}" placeholder="${esc(i.on_hand)}">
-        <div class="small muted">now ${esc(i.on_hand)}${kg ? ' kg' : ''}</div></td></tr>`;
-  }).join('') || '<tr><td colspan="4" class="muted">Nothing found.</td></tr>'}</table>`;
-    $$('[data-del]', body).forEach((b) => b.addEventListener('click', () => {
-      const it = items.find((x) => x.id === Number(b.dataset.del));
+        <div class="small">${i.online ? '<span class="ok">In the online shop</span>' : `<span class="muted">Not online yet (needs ${i.always ? 'a price' : 'price and stock'})</span>`}</div>
+        <div class="small tp-mode">${modeNote(i, per)}</div></td>
+      <td class="tp-pc">${multi ? `<select class="tp-which ${p.which !== undefined && String(p.which) !== String(i.board) ? 'changed' : ''}" data-k="which" aria-label="${esc(i.name)}: which price">
+          <option value="main" ${which === 'main' || (which !== 'all' && !one) ? 'selected' : ''}>Price 1 · ₹${esc(shownFor(i.price, per) || '-')}</option>
+          ${i.prices.map((x) => `<option value="${x.id}" ${one === x ? 'selected' : ''}>${esc(nameOf(i, x))} · ₹${esc(shownFor(x.price, per))}</option>`).join('')}
+          <option value="all" ${which === 'all' ? 'selected' : ''}>${i.prices.length === 1 ? 'Both prices' : `All ${i.prices.length + 1} prices`}</option></select>` : ''}
+        ${shown.map(box).join('')}
+        <div class="tp-per"><select class="${perChanged ? 'changed' : ''}" data-k="per" aria-label="${esc(i.name)}: price for">
+          ${PER_CHOICES.map(([v, l]) => `<option value="${v}" ${v === choice ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          ${per.custom ? `<input class="tp-n ${perChanged ? 'changed' : ''}" data-k="pern" inputmode="numeric" value="${per.n}" aria-label="${per.mode === 'kg' ? 'Weight in grams' : 'Number of pieces'}"><span class="small muted">${per.mode === 'kg' ? 'g' : 'pieces'}</span>` : ''}</div></td>
+      <td><input class="tpi ${p.offer !== undefined ? 'changed' : ''}" data-k="offer" inputmode="decimal" value="${esc(p.offer !== undefined ? p.offer : shownFor(i.offer, per))}" placeholder="none" aria-label="${esc(i.name)}: today's offer ₹">
+        ${multi ? '<div class="small muted">on Price 1</div>' : ''}</td>
+      <td><input class="tpi ${p.stock !== undefined ? 'changed' : ''}" data-k="stock" inputmode="${per.mode === 'kg' ? 'decimal' : 'numeric'}" value="${esc(p.stock ?? '')}" placeholder="${esc(i.on_hand)}" aria-label="${esc(i.name)}: stock on the shelf">
+        <div class="small muted">now ${esc(i.on_hand)}${i.unit === 'kg' ? ' kg' : ''}</div></td></tr>`;
+  };
+  // a row again after a choice (which price, price for): what is typed stays, the rest is shown for the new choice
+  const redraw = (tr, focus) => {
+    const it = list.find((x) => x.id === Number(tr.dataset.id));
+    tr.insertAdjacentHTML('afterend', row(it));
+    const nt = tr.nextElementSibling;
+    tr.remove();
+    wire(nt);
+    const f = focus && $(focus, nt);
+    if (f) { f.focus(); if (f.select) f.select(); }
+  };
+  // the boxes not typed in: shown again for the weight / pieces typed in the "other" box (no redraw: the cursor stays)
+  const reshow = (tr, it, e) => {
+    const per = perOf(e, it);
+    $$('.tpi[data-k=price], .tpi[data-k=xp], .tpi[data-k=offer]', tr).forEach((inp) => {
+      const k = inp.dataset.k;
+      const typed = k === 'xp' ? (e.xp || {})[inp.dataset.pid] : e[k];
+      if (typed !== undefined) return;
+      inp.value = shownFor(k === 'price' ? it.price : k === 'offer' ? it.offer : (it.prices.find((x) => x.id === Number(inp.dataset.pid)) || {}).price, per);
+    });
+    const w = $('[data-k=which]', tr);
+    if (w) [...w.options].forEach((o) => { if (o.value !== 'all') { const x = it.prices.find((y) => String(y.id) === o.value); o.textContent = `${nameOf(it, x)} · ₹${shownFor(x ? x.price : it.price, per) || '-'}`; } });
+    $$('[data-k=per], [data-k=pern]', tr).forEach((s) => s.classList.add('changed'));
+  };
+  const wire = (tr) => {
+    const id = Number(tr.dataset.id);
+    const it = list.find((x) => x.id === id);
+    const entry = () => { if (!pending.has(id)) pending.set(id, { name: it.name, item: it }); saved.delete(id); tr.classList.remove('saved'); return pending.get(id); };
+    $$('.tpi', tr).forEach((inp) => inp.addEventListener('input', () => {
+      const e = entry();
+      if (inp.dataset.k === 'xp') (e.xp = e.xp || {})[inp.dataset.pid] = inp.value; else e[inp.dataset.k] = inp.value;
+      inp.classList.add('changed'); count();
+    }));
+    const which = $('[data-k=which]', tr);
+    if (which) which.addEventListener('change', () => {
+      const e = entry();
+      e.which = which.value === 'main' || which.value === 'all' ? which.value : Number(which.value);
+      count(); redraw(tr, '[data-k=which]');
+    });
+    const per = $('[data-k=per]', tr);
+    per.addEventListener('change', () => {
+      const e = entry();
+      const old = perOf(e, it);
+      const [mode, v] = per.value.split(':');
+      const keep = old.mode === mode ? old.n : Number(mode === 'kg' ? it.per_g : it.per_pcs) || (mode === 'kg' ? 1000 : 1);
+      e.per = v === 'x' ? { mode, n: keep, custom: true } : { mode, n: Number(v), custom: false };
+      count(); redraw(tr, v === 'x' ? '[data-k=pern]' : '[data-k=per]');
+    });
+    const n = $('[data-k=pern]', tr);
+    if (n) {
+      const valid = (mode, v) => Number.isInteger(v) && (mode === 'kg' ? v >= 10 && v <= 50000 : v >= 1 && v <= 100);
+      n.addEventListener('input', () => {
+        const e = entry();
+        const cur = perOf(e, it);
+        const v = Number(n.value);
+        if (!valid(cur.mode, v)) return;
+        e.per = { mode: cur.mode, n: v, custom: true };
+        count(); reshow(tr, it, e);
+      });
+      n.addEventListener('change', () => {
+        const cur = perOf(pending.get(id) || {}, it);
+        if (valid(cur.mode, Number(n.value))) return;
+        toast(cur.mode === 'kg' ? 'Type the weight in grams: 10 to 50000 (1 kg = 1000 g).' : 'Type the number of pieces: 1 to 100.', true);
+        n.value = cur.n;
+      });
+    }
+    const del = $('[data-del]', tr);
+    if (del) del.addEventListener('click', () => {
       if (!confirm(`Delete ${it.name}?\n\nIt is taken off sale: the counters, the online shop and these lists. Old bills keep it.\nTo sell it again: Products & stock, choose "Not selling / removed", open it, tick "Selling".`)) return;
-      submitting(b, async () => {
+      submitting(del, async () => {
         await api(`/owner/prices/${it.id}/remove`, { method: 'POST', body: {} });
         pending.delete(it.id); count(); cache.clear(); await load();
         toast(`${it.name} deleted (taken off sale).`);
       });
-    }));
-    const inputs = $$('.tpi', body);
-    inputs.forEach((inp, n) => inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); (inputs[n + 1] || $('#psave')).focus(); } }));
-    $$('tr[data-id]', body).forEach((tr) => {
-      const id = Number(tr.dataset.id);
-      const it = items.find((x) => x.id === id);
-      const entry = () => { if (!pending.has(id)) pending.set(id, { name: it.name, item: it }); saved.delete(id); tr.classList.remove('saved'); return pending.get(id); };
-      $$('.tpi', tr).forEach((inp) => inp.addEventListener('input', () => { entry()[inp.dataset.k] = inp.value; inp.classList.add('changed'); count(); }));
     });
   };
+  const draw = (items) => {
+    if (!$('#ptable')) return;
+    list = items;
+    $('#ptable').innerHTML = `<table class="tp"><tr><th>Product</th><th>Price ₹</th><th>Today's offer ₹</th><th>Stock on the shelf</th></tr>
+      ${items.map(row).join('') || '<tr><td colspan="4" class="muted">Nothing found.</td></tr>'}</table>`;
+    $$('tr[data-id]', $('#ptable')).forEach(wire);
+  };
+  // Enter goes to the next box (rows drawn again keep their place)
+  $('#ptable').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.matches('input')) return;
+    e.preventDefault();
+    const inputs = $$('#ptable input');
+    (inputs[inputs.indexOf(e.target) + 1] || $('#psave')).focus();
+  });
   const load = async () => {
     const key = `${state.cat}|${state.q}`;
     if (!cache.has(key)) {
@@ -803,18 +942,26 @@ async function todaysPrices(body) {
     if (!pending.size) throw new Error('Nothing was changed.');
     const changes = [];
     for (const [id, p] of pending) {
+      const it = p.item;
+      const per = perOf(p, it);
       const ch = { id };
-      for (const k of ['price', 'offer']) {
-        if (p[k] === undefined) continue;
-        if (String(p[k]).trim() === '') { if (k === 'offer') ch.offer = ''; continue; }
-        const v = Money.paise(p[k]);
-        if (v === null) throw new Error(`Check the ${k === 'price' ? 'price' : 'offer'} of ${p.name}.`);
-        ch[k] = Money.rs(v);
-      }
+      if (per.mode !== (it.unit === 'kg' ? 'kg' : 'pcs')) ch.unit = per.mode;
+      if (per.n !== (per.mode === 'kg' ? it.per_g : it.per_pcs)) ch.per = per.n;
+      if (p.which !== undefined && String(p.which) !== String(it.board)) ch.board = p.which;
+      // typed for the weight / pieces chosen; saved per kg / per piece
+      const unitPrice = (v, what) => {
+        const x = Money.paise(v);
+        if (x === null) throw new Error(`Check the ${what} of ${p.name}.`);
+        return Money.rs(PerPrice.toUnit(x, per));
+      };
+      if (p.price !== undefined && String(p.price).trim() !== '') ch.price = unitPrice(p.price, it.prices.length ? 'Price 1' : 'price');
+      if (p.offer !== undefined) ch.offer = String(p.offer).trim() === '' ? '' : unitPrice(p.offer, 'offer');
+      const xp = Object.entries(p.xp || {}).filter(([, v]) => String(v).trim() !== '');
+      if (xp.length) ch.xp = xp.map(([pid, v]) => ({ pid: Number(pid), price: unitPrice(v, nameOf(it, it.prices.find((x) => x.id === Number(pid)))) }));
       if (p.stock !== undefined && String(p.stock).trim() !== '') {
         const q = Money.milli(p.stock);
         if (q === null) throw new Error(`Check the stock of ${p.name}.`);
-        if (p.item.unit !== 'kg' && q % 1000) throw new Error(`${p.name}: type the stock as a count (1, 2, 3).`);
+        if (per.mode !== 'kg' && q % 1000) throw new Error(`${p.name}: type the stock as a count (1, 2, 3).`);
         ch.stock = Money.qty(q);
       }
       changes.push(ch);
@@ -823,7 +970,7 @@ async function todaysPrices(body) {
     for (const id of pending.keys()) saved.add(id);
     pending.clear(); cache.clear(); count();
     await load();
-    toast(`Saved: ${r.changed} prices / offers${r.stock ? `, ${r.stock} stock counts` : ''}. The counters and the online shop have them.`);
+    toast(`Saved: ${r.changed} changes${r.stock ? `, ${r.stock} stock counts` : ''}. The counters, the online shop and the Price board have them.`);
   }));
   await load();
 }

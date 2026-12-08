@@ -114,8 +114,12 @@ const COLUMNS = [
   ['online_orders', 'recipient_phone', "VARCHAR(15) NOT NULL DEFAULT ''"],
   ['online_orders', 'rapido_km', 'DECIMAL(6,1) NULL'],
   ['online_orders', 'rapido_fee', 'DECIMAL(8,2) NULL'],
-  // Today's prices remembers how each product is shown there: price per 1000 / 500 / 250 / 100 g, stock in kg or g
+  // Today's prices remembers how each product's price is typed there and shown on the Price board: for a product sold by
+  // kg, per 1000 / 500 / 250 / 100 g or any weight in grams; by the piece, per 1 piece or a number of pieces (3 for ₹10).
+  // board_price: which selling price the Price board shows (NULL the first, 'all' every price, or an item_prices id).
   ['items', 'show_per_g', 'INT NULL'],
+  ['items', 'show_per_pcs', 'INT NULL'],
+  ['items', 'board_price', 'VARCHAR(12) NULL'],
   ['items', 'stock_in', 'VARCHAR(3) NULL'],
   ['items', 'price_at', 'DATETIME NULL'],      // when the price, offer or unit last changed (Price board: updated today)
   // the customer's stars and words for a completed order (Your orders, Rate), shown to the shop on the order

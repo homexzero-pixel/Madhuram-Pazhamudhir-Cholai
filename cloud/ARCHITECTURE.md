@@ -241,6 +241,7 @@ cloud/
 | `sales` | `buyer_gstin, buyer_name` | frozen on the bill: a B2B invoice in GSTR-1 |
 | `sale_lines` | `hsn, tax_class` | frozen on the bill line: GSTR-1 tables 8 and 12 |
 | `settings` | keys `gst_prefs`, `gst_filed`, `gst_mail` | HSN digits; months marked filed (date, by, ARN); reminder emails sent |
+| `items` | `show_per_g`, `show_per_pcs`, `board_price` | Today's prices / Price board: the weight in grams (by kg) or the number of pieces a price is typed and shown for; which selling price gets a board card (NULL the first, `all`, or an `item_prices` id). Prices stay per kg / per piece |
 
 All added automatically at start (`db.migrate`), safe when two copies start together.
 
@@ -266,6 +267,8 @@ Billing site (staff login; permission in brackets):
 | `GET /api/gst/hsn?q=` · `/api/gst/reminder` (reports) | HSN list search · which return is due and its stage |
 | `POST /api/gst/fix-many` (gst) | `month`, `items: [{item_id, hsn?, tax_class?, gst_rate?}]`: every row checked first, then saved in one transaction with the month's bill lines (`/api/gst/fix`: one product) |
 | `POST /api/gst/filed` · `/api/gst/prefs` (gst) | `month`, `filed`, `arn` · `hsn_digits` 4 or 6 |
+| `GET /api/owner/prices` (daily) | Today's prices / Price board list; each product with `per_g`, `per_pcs`, its other selling prices (`prices`) and `board` (`main`, `all` or a price id) |
+| `POST /api/owner/prices` (products) | `changes: [{id, unit?, per?, price?, offer?, xp?: [{pid, price}], board?, stock?}]`: prices per kg / per piece; `per` grams 10–50000 or pieces 1–100; other prices checked against their MRP and never two the same; a unit change takes the old MRP off |
 
 Customers' site:
 

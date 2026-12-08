@@ -166,6 +166,76 @@ test("today's prices: fruit and vegetables sold by the piece are in the first li
   assert.equal(b.data.ok, true, JSON.stringify(b.data));
 });
 
+test("today's prices: typed for a weight or a number of pieces; the other prices changed there and chosen for the Price board", async () => {
+  const tomato = (await owner.post('/api/products', { name: 'Tomato', unit: 'kg', price: '40', cat: 'Vegetables', prices: [{ price: '30', label: 'Nattu' }] })).data.item;
+  const lemon = (await owner.post('/api/products', { name: 'Lemon', price: '4', cat: 'Vegetables' })).data.item;
+  const row = async (id) => (await staff.get('/api/owner/prices')).data.items.find((i) => i.id === id);
+  let t = await row(tomato.id);
+  assert.deepEqual([t.per_g, t.per_pcs, t.board, t.prices.map((x) => [x.price, x.label])], [1000, 1, 'main', [['30.00', 'Nattu']]]);
+  const nattu = t.prices[0].id;
+
+  // shown per 250 g, both prices on the Price board, both prices changed (the screen sends them per kg)
+  let r = await staff.post('/api/owner/prices', { changes: [{ id: tomato.id, per: 250, board: 'all', price: '48', xp: [{ pid: nattu, price: '36' }] }] });
+  assert.equal(r.data.ok, true, JSON.stringify(r.data));
+  assert.deepEqual(await db.one('SELECT price, show_per_g, board_price FROM items WHERE id=?', [tomato.id]), { price: '48.00', show_per_g: 250, board_price: 'all' });
+  assert.equal((await db.one('SELECT price FROM item_prices WHERE id=?', [nattu])).price, '36.00');
+  assert.match((await db.one("SELECT summary FROM audit WHERE action='price_change' ORDER BY id DESC LIMIT 1")).summary, /Tomato \(Nattu\): ₹30.00 → ₹36.00 \(today's prices\)/);
+  t = await row(tomato.id);
+  assert.deepEqual([t.per_g, t.board, t.prices[0].price], [250, 'all', '36.00']);
+  assert.ok(t.changed_today);
+  assert.ok((await staff.get('/api/catalog')).data.prices.some((x) => x[1] === nattu && x[2] === '36.00'), 'the counters get the new price');
+  // only one of the prices on the board; a price of another product is not taken
+  await staff.post('/api/owner/prices', { changes: [{ id: tomato.id, board: nattu }] });
+  assert.equal((await row(tomato.id)).board, nattu);
+  await staff.post('/api/owner/prices', { changes: [{ id: tomato.id, board: tea.id }] });
+  assert.equal((await row(tomato.id)).board, 'main');
+
+  // refused, and nothing is saved: two prices the same, a weight or a number of pieces out of range
+  r = await staff.post('/api/owner/prices', { changes: [{ id: tomato.id, xp: [{ pid: nattu, price: '48' }] }] });
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /Tomato: Nattu \(₹48.00\) is the same as the first price/);
+  assert.equal((await db.one('SELECT price FROM item_prices WHERE id=?', [nattu])).price, '36.00');
+  r = await staff.post('/api/owner/prices', { changes: [{ id: tomato.id, per: 5, price: '50' }] });
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /weight in grams, 10 to 50000/);
+  assert.equal((await db.one('SELECT price FROM items WHERE id=?', [tomato.id])).price, '48.00');
+  for (const per of [0, 2.5, 101]) {
+    r = await staff.post('/api/owner/prices', { changes: [{ id: lemon.id, per }] });
+    assert.equal(r.status, 400, `per ${per}`);
+    assert.match(r.data.error, /number of pieces, 1 to 100/);
+  }
+  // by the piece: 3 for ₹10 is saved as ₹3.33 a piece, shown for 3 pieces
+  r = await staff.post('/api/owner/prices', { changes: [{ id: lemon.id, per: 3, price: '3.33' }] });
+  assert.equal(r.data.ok, true, JSON.stringify(r.data));
+  assert.deepEqual(await db.one('SELECT price, show_per_pcs FROM items WHERE id=?', [lemon.id]), { price: '3.33', show_per_pcs: 3 });
+  assert.equal((await row(lemon.id)).per_pcs, 3);
+  // from kg to the piece in one change: the number of pieces is kept, the weight stays for when it is by kg again
+  r = await staff.post('/api/owner/prices', { changes: [{ id: tomato.id, unit: 'pcs', per: 4, price: '20', xp: [{ pid: nattu, price: '15' }] }] });
+  assert.equal(r.data.ok, true, JSON.stringify(r.data));
+  assert.deepEqual(await db.one('SELECT unit, price, show_per_g, show_per_pcs FROM items WHERE id=?', [tomato.id]), { unit: 'pcs', price: '20.00', show_per_g: 250, show_per_pcs: 4 });
+
+  // sold by the piece → by kg: the MRP was for one piece, so it is taken off (₹40 a kg is not stopped by an ₹8 MRP)
+  const leaf = (await owner.post('/api/products', { name: 'Banana leaf', price: '8', mrp: '8', cat: 'Vegetables', prices: [{ price: '6', mrp: '7', label: 'Small' }] })).data.item;
+  r = await staff.post('/api/owner/prices', { changes: [{ id: leaf.id, unit: 'kg', price: '40' }] });
+  assert.equal(r.data.ok, true, JSON.stringify(r.data));
+  assert.deepEqual(await db.one('SELECT unit, price, mrp FROM items WHERE id=?', [leaf.id]), { unit: 'kg', price: '40.00', mrp: null });
+  assert.equal((await db.one('SELECT mrp FROM item_prices WHERE item_id=?', [leaf.id])).mrp, null);
+  assert.match((await db.one("SELECT summary FROM audit WHERE action='price_change' AND summary LIKE 'Banana leaf: now sold%' ORDER BY id DESC LIMIT 1")).summary,
+    /Banana leaf: now sold by kg \(was by the piece\), ₹8.00, MRP ₹8.00 taken off/);
+
+  // an other price with its own MRP is checked against it
+  const ghee = (await owner.post('/api/products', { name: 'Ghee 500 ml', price: '290', mrp: '300', cat: 'Dairy', opening_qty: '4',
+    prices: [{ price: '280', mrp: '285', label: 'Old stock' }] })).data.item;
+  r = await staff.post('/api/owner/prices', { changes: [{ id: ghee.id, xp: [{ pid: ghee.prices[0].id, price: '290' }] }] });
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /Ghee 500 ml \(Old stock\): ₹290.00 is more than MRP ₹285.00/);
+  // a stock count alone is never stopped by the same-price check (prices made equal elsewhere)
+  await db.query('UPDATE item_prices SET price=290, mrp=NULL WHERE id=?', [ghee.prices[0].id]);
+  r = await staff.post('/api/owner/prices', { changes: [{ id: ghee.id, stock: '6' }] });
+  assert.equal(r.data.ok, true, JSON.stringify(r.data));
+  assert.equal((await db.one('SELECT on_hand FROM items WHERE id=?', [ghee.id])).on_hand, '6.000');
+});
+
 test('backups carry the other selling prices', async () => {
   assert.ok(require('../src/admin').TABLES.includes('item_prices'));
   const ok = await owner.post('/api/products', { ...tea, prices: [{ price: '99', label: 'Festival' }] });

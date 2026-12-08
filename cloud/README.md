@@ -71,10 +71,19 @@ Tamil, customer, price change and discount with manager PIN, hold, cancel), cash
    a backup is saved on the server first; products, customers, staff and settings stay; the stock the test bills took goes back;
    bill numbers start again from 1.
    **Low stock** (menu) lists products at or below their low stock alert (set in each product) and best sellers with no stock.
-   **Daily tools, Today's prices**: the price, today's offer and the stock on the shelf as a count (1, 2, 3), saved together. No
-   weights to choose: each weight is its own product with its own barcode (Apple 1 kg, Apple 2 kg). A product weighed at the counter
-   shows its price per kg; how a product is sold (piece / pack or weight) is set in Products & stock. The first list has the loose
-   items sold by kg and the fruit and vegetables.
+   **Daily tools, Today's prices**: the price, today's offer and the stock on the shelf, saved together. Under each price, choose what
+   it is for: **per 1 kg, 500 g, 250 g, 100 g**, **per other weight** (type the grams, e.g. 200), **per piece** or **per number of
+   pieces** (type how many, e.g. 3 for ₹10). The choice is remembered for the product and the Price board shows the price the same
+   way. Prices are still kept per kg / per piece for billing (₹20 per 250 g = ₹80 a kg; ₹10 for 3 pieces = ₹3.33 a piece, rounded
+   down so a bill never charges more than the board). Choosing pieces for a product weighed at the counter (or a weight for one sold
+   by the piece) changes how it is sold, at the counters and online, after Save; its old MRP (for 1 kg or 1 piece) is taken off.
+   A product with two or more selling prices has a drop-down above its price: **Price 1**, one of the other prices, or **Both
+   prices** (All 3 prices …); each price shown gets its own box, and the Price board prints a card for each price chosen here
+   (two Tomato cards, the second with the price's name). Today's offer is on Price 1. The first list has the loose items sold by
+   kg and the fruit and vegetables.
+   **Price board** (Daily tools): tap the cards, then *Print selected*. Each card and printed label shows the price for the weight or
+   pieces chosen on Today's prices: *per kg*, *per 250 g*, *per 200 g*, *per piece*, *per 3 pieces*. The MRP / Save line is printed
+   only for packed products sold by the piece.
    **Bill window after a sale**: Enter prints, Space goes to the next customer, W sends it on WhatsApp, F7 adds the customer. Once
    the bill has printed, Enter goes to the next customer too, so a second Enter never prints a second copy (P prints one on purpose).
    More presses while a bill is printing are ignored.

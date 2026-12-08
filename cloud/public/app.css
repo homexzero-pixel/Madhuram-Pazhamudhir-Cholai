@@ -230,12 +230,14 @@ input.price-in.saved { border: 2px solid var(--ok); background: #e7f7ec; }
 .board.on { border-color: var(--brand-2); background: var(--soft); box-shadow: 0 0 0 3px rgba(47, 111, 237, .25); }
 .board .bn { font-weight: 700; font-size: 1.05rem; } .board .bt { font-size: .9rem; color: var(--muted); }
 .board .bp { font-size: 2rem; font-weight: 900; color: var(--brand); margin-top: auto; } .board .bp small { font-size: .9rem; }
+.board .bl { font-size: .8rem; font-weight: 700; color: var(--brand); background: var(--soft); border: 1px solid var(--line); padding: 1px 8px; border-radius: 999px; }
 /* price labels printed on the thermal bill printer (one per product) */
 .pricelabel { width: 72mm; padding: 4mm 3mm 6mm; text-align: center; font-family: "Segoe UI", "Nirmala UI", Arial, sans-serif; color: #000;
   border-bottom: 1px dashed #000; page-break-after: always; break-after: page; }
 .pricelabel .pl-shop { font-size: 12px; } .pricelabel .pl-name { font-size: 22px; font-weight: 800; line-height: 1.15; margin-top: 2mm; }
 .pricelabel .pl-ta { font-size: 18px; } .pricelabel .pl-price { font-size: 54px; font-weight: 900; line-height: 1.1; margin-top: 2mm; }
 .pricelabel .pl-price span { font-size: 22px; } .pricelabel .pl-mrp { font-size: 14px; } .pricelabel .pl-date { font-size: 11px; margin-top: 2mm; }
+.pricelabel .pl-tag { font-size: 18px; font-weight: 800; margin-top: 1mm; } .pricelabel .pl-per { font-size: 24px; font-weight: 800; line-height: 1.1; }
 
 /* phones: bigger touch targets, billing in one column with the total always visible */
 @media (max-width: 900px) {
@@ -434,6 +436,16 @@ kbd { border-radius: 3px; }
 .tp td > input { width: 96px; }
 .tp tr.saved input { border-color: #1e9b26; background: #eefaf0; }
 input.tpi.changed { border-color: #d9363e; background: #fff4f4; }
+/* the price: which of the product's prices, one box each, and what it is for (per 1 kg, 250 g, piece, 3 pieces) */
+.tp-pc { min-width: 210px; }
+.tp-which { display: block; width: auto; max-width: 240px; margin-bottom: 6px; }
+.tp-pr { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.tp-pr input { width: 96px; }
+.tp-pr .tp-pl { min-width: 62px; max-width: 110px; font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
+.tp-per { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tp-per select { width: auto; }
+.tp-per .tp-n { width: 72px; }
+.tp select.changed, .tp input.tp-n.changed { border-color: #d9363e; background: #fff4f4; }
 .share-card textarea { width: 100%; font: inherit; }
 
 /* Cash / UPI / Card: big and clear, on the bill and in the payment window */
@@ -569,7 +581,7 @@ dialog.pickprice { width: min(460px, 94vw); }
 
 /* the bill printer cut the left edge: Settings → Bill left margin (mm) */
 .receipt { padding-left: var(--rcpt-left, 3mm) !important; box-sizing: border-box; }
-.board { position: relative; }
+.board { position: relative; padding-top: 28px; }   /* room for the Updated today mark above the name */
 
 /* the new roll (pre-printed): only the details print; the template: only the design */
 .slabel .sl-wrap { display: flex; flex-direction: column; height: 100%; }
