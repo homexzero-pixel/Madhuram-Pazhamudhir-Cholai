@@ -45,6 +45,8 @@ function createApp() {
 
   // No other website may call this API from a browser; changes only from this site's own pages; requests per minute capped.
   app.use('/api', site.cors, site.sameOrigin, site.rateLimit);
+  // the product list for other selling platforms, read with an API key the owner made (no staff login)
+  app.use('/api/v1', require('./src/routes/v1'));
   app.use('/api', express.json({ limit: '2mb' }), api);
   app.use(require('./src/routes/more').cron);
 
@@ -90,6 +92,8 @@ function createApp() {
     if (!p && req.site === 'shop' && !req.headers['x-mpc-photo-copy']) p = await images.fetchFromBilling(req.params.name).catch(() => null);
     if (!p) return next(new UserError('Not found.', 404));
     res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+    // other selling platforms show the photos the product API points them to (src/productapi.js)
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     if (Buffer.isBuffer(p)) return res.type(path.extname(req.params.name)).send(p);
     return res.sendFile(p);
   });
@@ -114,7 +118,7 @@ function createApp() {
     if (err.type === 'entity.too.large') err = new UserError('The file is too large.', 413);
     if (err.type === 'entity.parse.failed') err = new UserError('Bad request.', 400);
     if (err.statusCode === 404 || err.code === 'ENOENT') err = new UserError('Not found.', 404);
-    if (!err.expose) console.error(new Date().toISOString(), req.method, req.originalUrl, err);
+    if (!err.expose) console.error(new Date().toISOString(), req.method, String(req.originalUrl).replace(/([?&]key=)[^&]*/gi, '$1***'), err);
     const status = err.expose ? err.status || 400 : 500;
     if (res.headersSent) return res.end();
     return res.status(status).json({ ok: false, error: err.expose ? err.message : 'Something went wrong on the server. Try again.', ...(err.expose && err.extra ? err.extra : {}) });

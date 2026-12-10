@@ -10,6 +10,9 @@ Two websites, one Node.js backend, one MySQL / MariaDB database:
 | API | `/api/…` (staff) | `/api/shop/…` only |
 | Login cookie | `mpc_sid` (staff session) | `mpc_cust` (customer session) |
 
+Other selling platforms read the product list at `/api/v1/…` with an **API key** the owner makes in Settings (read-only; answered
+on both addresses, the customers' address is the one given out).
+
 Stack: Node.js 22, Express 4, mysql2, plain browser JavaScript (no build step), Hostinger Web Apps, optional Anthropic API
 (`@anthropic-ai/sdk`, model `claude-opus-5-5`).
 
@@ -131,7 +134,7 @@ because nothing left the shelf), gives back cash / credit / points that were tak
 
 ## 4. Security
 
-* **Site scoping** (`site.scope`): on the customers' site only `/api/shop/…`, the shop page and its files exist; the staff API,
+* **Site scoping** (`site.scope`): on the customers' site only `/api/shop/…`, `/api/v1/…`, the shop page and its files exist; the staff API,
   staff pages, `/internal/events` and the cron address return 404. On the billing site `/api/shop/…` returns 404 and `/shop/`
   redirects to the customers' site.
 * **Separate audiences:** staff sessions (`sessions` table, cookie `mpc_sid`) are only read on the billing site; customer sessions
@@ -145,13 +148,21 @@ because nothing left the shelf), gives back cash / credit / points that were tak
   change request must come from the site's own pages (`Origin`/`Referer` = this address). `CORS_ALLOW` can list extra origins.
 * **Rate limits** per visitor address (token buckets): staff logins 10/min, customer account actions 20/min (plus 5 wrong passwords
   per account per 15 min), orders 10/min (plus 5 per hour per address in the database), assistant 10/min, customers' site 600/min,
-  billing site 900/min. Answer: 429 with `Retry-After`.
+  billing site 900/min, MCP server 120/min, product API 120/min. Answer: 429 with `Retry-After`.
 * **Live staff alerts on Hostinger:** the host ends every request after 120 seconds, so each Server-Sent Events connection ends
   itself after 100 seconds; the browser reconnects 3 seconds later with `Last-Event-ID` and gets any events from the gap. The
   screens also poll every 20 seconds.
 * **Signed events:** `X-MPC-Signature: sha256=HMAC(EVENTS_SECRET, timestamp + "." + body)`, `X-MPC-Timestamp` within 5 minutes,
   compared in constant time. The wake-up call carries no data the billing site trusts: it only triggers a read of the database outbox.
-* Headers: CSP (`script-src 'self'`), `X-Frame-Options: DENY`, `nosniff`, COOP/CORP same-origin, HSTS on https.
+* **Product API keys** (`src/productapi.js`, `/api/v1/…`): `mps_` + 32 random letters and digits (`crypto.randomInt`), shown
+  once; only the SHA-256 is stored (`api_keys.key_hash`), with a hint (first 8 and last 4 characters) for the list. Sent as
+  `X-Api-Key`, `Authorization: Bearer` or `?key=` (for a CSV link; `key=` is masked in the error log and dropped from `next` page
+  links and the ETag). Owner only to make or remove (`users` permission), both written to the audit log; removal is a soft delete,
+  and a removed key gets 401 "removed by the shop". Read-only GET answers built from a fixed list of fields: no cost price,
+  supplier, purchase, bill, customer or staff data. No CORS (a platform calls from its server, so the key stays off web pages);
+  rate limit `platform` 120/min per address; uses and last use are counted in memory and written at most once a minute per key.
+* Headers: CSP (`script-src 'self'`), `X-Frame-Options: DENY`, `nosniff`, COOP/CORP same-origin, HSTS on https. Product photos
+  (`/img/p/…`) are `Cross-Origin-Resource-Policy: cross-origin`, so other selling platforms can show them.
 
 ## 5. AI gateway (`src/ai/`)
 
@@ -205,6 +216,9 @@ cloud/
     invoice.js              ★ customer's GST invoice page
     gst.js                  ★ GST returns: GSTR-1 tables from bills and returns, JSON (Offline Tool format), Excel (template V2.2),
                               GSTR-3B figures, GSTIN and HSN checks, HSN / GST-type suggestions, bulk fixes, filed months (no reminders)
+    productapi.js           ★ product API for other selling platforms: API keys (make, list, remove, check), products, stock,
+                              sections, JSON or CSV, ETag / 304, gzip, the guide page /api/v1/docs
+    routes/v1.js            ★ /api/v1/… routes (guide without a key, everything else needs one)
     xlsx.js                 ★ small .xlsx writer (no outside packages)
     data/hsn.json.gz        ★ the GST portal's HSN list (code → description), for table 12
     ai/guard.js             ★ masking, injection patterns, promise check, schema check, amount check
@@ -223,6 +237,7 @@ cloud/
     gst.js                  ★ GST returns screen (Reports → GST returns)
   test/
     platform.test.js        ★ the edge cases below
+    productapi.test.js      ★ API keys, product fields, options, ETag, both sites, removal
 ```
 
 ## 8. Database changes
@@ -241,6 +256,7 @@ cloud/
 | `sales` | `buyer_gstin, buyer_name` | frozen on the bill: a B2B invoice in GSTR-1 |
 | `sale_lines` | `hsn, tax_class` | frozen on the bill line: GSTR-1 tables 8 and 12 |
 | `settings` | keys `gst_prefs`, `gst_filed` | HSN digits; months marked filed (date, by, ARN) |
+| `api_keys` ★ | `id, name, key_hash, hint, created_by, created_at, last_used_at, last_ip, uses, removed_at, removed_by` | API keys of other selling platforms (SHA-256 only, soft delete) |
 | `items` | `show_per_g`, `show_per_pcs`, `board_price` | Today's prices / Price board: the weight in grams (by kg) or the number of pieces a price is typed and shown for; which selling price gets a board card (NULL the first, `all`, or an `item_prices` id). Prices stay per kg / per piece |
 
 All added automatically at start (`db.migrate`), safe when two copies start together.
@@ -269,6 +285,19 @@ Billing site (staff login; permission in brackets):
 | `POST /api/gst/filed` · `/api/gst/prefs` (gst) | `month`, `filed`, `arn` · `hsn_digits` 4 or 6 |
 | `GET /api/owner/prices` (daily) | Today's prices / Price board list; each product with `per_g`, `per_pcs`, its other selling prices (`prices`) and `board` (`main`, `all` or a price id) |
 | `POST /api/owner/prices` (products) | `changes: [{id, unit?, per?, price?, offer?, xp?: [{pid, price}], board?, stock?}]`: prices per kg / per piece; `per` grams 10–50000 or pieces 1–100; other prices checked against their MRP and never two the same; a unit change takes the old MRP off |
+| `GET /api/platform-keys` (users) | keys (name, hint, made, last used, uses), the address and guide to give out, product and in-stock counts |
+| `POST /api/platform-keys` (users) | `name` → the new key, returned only in this answer |
+| `POST /api/platform-keys/:id/remove` (users) | stops that key at once |
+
+Other selling platforms (both addresses; API key in `X-Api-Key`, `Authorization: Bearer` or `?key=`):
+
+| Method & path | What |
+|---|---|
+| `GET /api/v1/docs` (no key) | guide page for the platform's developers; JSON index with `Accept: application/json` |
+| `GET /api/v1/products` | every active product with a price: names, section, unit, price, regular price, MRP, offer, other prices, board display, stock, barcodes, GST, photo, shop page. `?in_stock=1`, `?section=`, `?barcode=`, `?page=`, `?per_page=` (≤ 2000, default 500), `?format=csv` |
+| `GET /api/v1/products/:id` | one product (404 when removed or without a price) |
+| `GET /api/v1/stock` | compact stock and prices for frequent checks; `?format=csv` |
+| `GET /api/v1/sections` | groups and sections with product and in-stock counts |
 
 Customers' site:
 

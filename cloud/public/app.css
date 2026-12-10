@@ -678,3 +678,16 @@ button.gst-tile:hover { border-color: var(--gst); background: #f6f8fd; }
 .gst-how ol, .gst-how ul { padding-left: 20px; line-height: 1.6; }
 .gst-how li { margin: 4px 0; }
 @media (max-width: 760px) { .gst-fix { flex-wrap: wrap; } .gst-fix input, .gst-fix select { min-width: 0; flex: 1; } .gst-top { flex-wrap: wrap; gap: 8px; } }
+
+/* Settings → Online selling platforms (API key) */
+#papi { min-width: 0; }                       /* a grid item: its table must not widen the Settings column on a phone */
+.papi-addr { display: grid; gap: 8px; margin: 8px 0 12px; }
+.papi-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 2px; }
+.papi-line code, .papi-line a { word-break: break-all; min-width: 0; }
+.papi-scroll { overflow-x: auto; }
+.papi-keys td { vertical-align: middle; }
+.papi-keys code { white-space: nowrap; }
+.papi-once { background: #fff7e6; border: 1px solid #f5d48a; border-radius: 8px; padding: 8px 10px; font-size: .9rem; }
+.papi-key { flex-wrap: nowrap; }
+.papi-key input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .95rem; min-width: 0; flex: 1; }
+dialog textarea[readonly] { font-size: .85rem; }

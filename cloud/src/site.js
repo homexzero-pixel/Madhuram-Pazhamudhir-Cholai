@@ -48,8 +48,9 @@ function billingUrl(cfg = require('./settings').cached()) {
   return /^https?:\/\/[^\s/]+$/i.test(u) ? u : '';
 }
 
-// The customers' site may use only these API paths (everything under /api/shop/).
-const SHOP_API = /^\/shop(\/|$)/;
+// The customers' site may use only these API paths: everything under /api/shop/, and the product API for other selling
+// platforms (/api/v1/, read with an API key: src/productapi.js).
+const SHOP_API = /^\/(shop|v1)(\/|$)/;
 // Files the customers' site serves (the staff screens' files are not served there).
 const SHOP_FILES = /^\/(shop\.css|shop\.js|icons\.js|splash\.js|shop-sw\.js|shop\.webmanifest|sw\.js|manifest\.webmanifest|fe\/|img\/|photos\/|fonts\/|print\.js)/;
 // pages and files for search engines and AI agents (src/agents.js, src/mcp.js)
@@ -121,6 +122,7 @@ const LIMITS = {
   shop: [600, 60],          // everything else on the customers' site
   api: [900, 60],           // everything else on the billing site (several counters share one address)
   mcp: [120, 60],           // AI agents using the read-only MCP server (/mcp) on the customers' site
+  platform: [120, 60],      // other selling platforms reading the product API (/api/v1/) with an API key
   geo: [30, 60],            // "use my current location" and address search (each asks OpenStreetMap)
 };
 const buckets = new Map();
@@ -148,6 +150,7 @@ function bucketFor(req) {
   if (req.method === 'POST' && (p === '/shop/order' || p === '/shop/request' || /^\/shop\/track\/[^/]+\/(payref|cancel|rate)$/.test(p))) return 'order';
   if (p === '/shop/assistant') return 'ai';
   if (p === '/shop/geo' || p === '/shop/geo/search') return 'geo';
+  if (p === '/v1' || p.startsWith('/v1/')) return 'platform';
   return req.site === 'shop' || p.startsWith('/shop/') ? 'shop' : 'api';
 }
 function rateLimit(req, res, next) {

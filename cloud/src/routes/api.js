@@ -207,6 +207,11 @@ r.get('/users', need('users'), wrap(async (req, res) => ok(res, { users: await a
 r.post('/users', need('users'), wrap(async (req, res) => ok(res, { id: await admin.saveUser(req.body || {}, req.user) })));
 r.post('/users/:id/delete', need('users'), wrap(async (req, res) => ok(res, { deleted: await admin.deleteUser(req.params.id, req.user) })));
 
+// API keys for other selling platforms (the owner only): made (the key is shown that once), listed and removed
+r.get('/platform-keys', need('users'), wrap(async (req, res) => ok(res, await require('../productapi').keysPage(req))));
+r.post('/platform-keys', need('users'), wrap(async (req, res) => ok(res, { key: await require('../productapi').createKey((req.body || {}).name, req.user) })));
+r.post('/platform-keys/:id/remove', need('users'), wrap(async (req, res) => { await require('../productapi').removeKey(req.params.id, req.user); ok(res); }));
+
 r.get('/backup', need('backup'), wrap(async (req, res) => { await admin.backup(res, req.user); }));
 r.post('/import-shop', need('settings'), express.raw({ type: 'application/octet-stream', limit: '60mb' }), wrap(async (req, res) => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new UserError('Choose the export file.');

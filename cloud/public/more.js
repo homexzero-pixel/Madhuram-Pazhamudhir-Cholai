@@ -1403,3 +1403,75 @@ App.views.lowstock = async (main) => {
     else productDialog(it.id, () => route());
   }));
 };
+
+// ================================================================== Settings: API keys for other selling platforms
+// Another app or website that sells online reads the shop's product list with an API key the owner makes here
+// (src/productapi.js): every product with its price, MRP, offer, stock, kg or piece, GST and photo. The key is shown once,
+// with the address and a message ready to send; after that only its first and last letters show. Removing a key stops it at once.
+async function platformKeysCard(box) {
+  const when = (v) => (v ? `${dmy(v)} ${v.slice(11, 16)}` : '');
+  const copyBtn = (text, label = 'Copy') => `<button type="button" class="small" data-copy="${esc(text)}">${ico('copy')} ${label}</button>`;
+  const draw = async () => {
+    const r = await api('/platform-keys');
+    box.innerHTML = `<h2 style="margin-top:0">Online selling platforms (API key)</h2>
+      <p class="small">Another app or website that sells online can list your products with an API key: every product with its price, MRP,
+        offer, stock, kg or piece, GST and photo, always up to date. It can only read the list: it cannot change anything, and it never sees
+        bills, customers or buying prices.</p>
+      <p class="small"><b>${r.products}</b> products in the list, <b>${r.in_stock}</b> in stock now.</p>
+      <div class="papi-addr small">
+        <div><span class="muted">Address to give them</span><div class="papi-line"><code>${esc(r.address)}</code>${copyBtn(r.address)}</div></div>
+        <div><span class="muted">Guide for their developers</span><div class="papi-line"><a href="${esc(r.guide)}" target="_blank" rel="noopener">${esc(r.guide)}</a>${copyBtn(r.guide)}</div></div>
+      </div>
+      ${r.keys.length ? `<div class="papi-scroll"><table class="papi-keys small"><tr><th>Platform</th><th>Key</th><th class="hide-sm">Made</th><th>Last used</th><th></th></tr>
+        ${r.keys.map((k) => `<tr><td><b>${esc(k.name)}</b></td><td><code>${esc(k.hint)}</code></td>
+          <td class="hide-sm">${when(k.created_at)}${k.made_by ? `<div class="muted">${esc(k.made_by)}</div>` : ''}</td>
+          <td>${k.last_used_at ? `${when(k.last_used_at)}<div class="muted">${k.uses} ${k.uses === 1 ? 'time' : 'times'}</div>` : '<span class="muted">Not yet</span>'}</td>
+          <td class="r"><button type="button" class="small danger" data-rm="${k.id}" data-name="${esc(k.name)}" title="Remove this key" aria-label="Remove the key for ${esc(k.name)}">${ico('trash')}<span class="hide-sm"> Remove</span></button></td></tr>`).join('')}</table></div>`
+        : '<p class="small muted">No API keys yet.</p>'}
+      <button type="button" class="primary" id="papiNew" style="margin-top:10px">${ico('plus')} New API key</button>`;
+    $$('[data-copy]', box).forEach((b) => b.addEventListener('click', async () => {
+      toast(await copyText(b.dataset.copy) ? 'Copied.' : 'Select the text and copy it.', false);
+    }));
+    $$('[data-rm]', box).forEach((b) => b.addEventListener('click', () => submitting(b, async () => {
+      if (!confirm(`Remove the API key for ${b.dataset.name}? It stops working at once: ${b.dataset.name} can no longer read your products.`)) return;
+      await api(`/platform-keys/${b.dataset.rm}/remove`, { method: 'POST', body: {} });
+      toast('API key removed.');
+      await draw();
+    })));
+    $('#papiNew', box).addEventListener('click', () => newKey(r));
+  };
+  const newKey = (r) => {
+    const d = modal(`<h3>New API key</h3><form>
+      <label>Name of the platform (to tell the keys apart)</label>
+      <input name="name" maxlength="60" required autofocus autocomplete="off" placeholder="The app or website that will list your products">
+      <p class="small muted">Make one key for each platform. You can remove a key any time.</p>
+      <div class="actions"><button type="button" data-close>Cancel</button><button class="primary">Make the key</button></div></form>`);
+    $('form', d).addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitting($('button.primary', d), async () => {
+        const { key } = await api('/platform-keys', { method: 'POST', body: { name: $('input[name=name]', d).value } });
+        d.close();
+        showKey(key, r);
+        await draw();
+      });
+    });
+  };
+  const showKey = (k, r) => {
+    const msg = [`${App.settings.name || 'Our shop'}: product API`, `Address: ${r.address}`, `API key: ${k.key}`,
+      'Send the key in the X-Api-Key header of each request.', `Guide: ${r.guide}`].join('\n');
+    const d = modal(`<h3>API key for ${esc(k.name)}</h3>
+      <p class="papi-once"><b>Copy it now: it is shown only this once.</b> Anyone with this key can read your product list.
+        If it gets out, remove it in Settings and make a new one.</p>
+      <label>API key</label>
+      <div class="row papi-key"><input readonly value="${esc(k.key)}" aria-label="API key">${copyBtn(k.key, 'Copy key')}</div>
+      <label>Message for the platform (address, key and guide)</label>
+      <textarea readonly rows="6" aria-label="Message for the platform">${esc(msg)}</textarea>
+      <div class="actions">${copyBtn(msg, 'Copy message')}<button type="button" class="primary" data-close>Done</button></div>`);
+    $$('[data-copy]', d).forEach((b) => b.addEventListener('click', async () => {
+      toast(await copyText(b.dataset.copy) ? 'Copied. Send it only to the platform.' : 'Select the text and copy it.', false);
+    }));
+    $('input', d).addEventListener('focus', (e) => e.target.select());
+  };
+  box.innerHTML = '<h2 style="margin-top:0">Online selling platforms (API key)</h2><p class="small muted">Loading…</p>';
+  await draw();
+}

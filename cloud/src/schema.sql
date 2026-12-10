@@ -510,6 +510,23 @@ CREATE TABLE IF NOT EXISTS product_requests (
   KEY (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- API keys the owner gives other selling platforms (Settings → Online selling platforms): they read the product list
+-- (src/productapi.js). Only a SHA-256 hash of each key is kept; the key itself is shown once, when it is made.
+-- hint: its first and last characters, so the owner can tell keys apart. A removed key stays (removed_at) for the record.
+CREATE TABLE IF NOT EXISTS api_keys (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(60) NOT NULL,
+  key_hash CHAR(64) NOT NULL UNIQUE,
+  hint VARCHAR(20) NOT NULL,
+  created_by INT NULL,
+  created_at DATETIME NOT NULL,
+  last_used_at DATETIME NULL,
+  last_ip VARCHAR(45) NOT NULL DEFAULT '',
+  uses INT NOT NULL DEFAULT 0,
+  removed_at DATETIME NULL,
+  removed_by INT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Old delivery tables that are no longer used (home delivery is by a Rapido rider the shop books) are removed.
 DROP TABLE IF EXISTS delivery_quotes;
 DROP TABLE IF EXISTS delivery_attempts;

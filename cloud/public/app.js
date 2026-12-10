@@ -1469,6 +1469,7 @@ App.views.settings = async (main) => {
           <button id="bknow">Save a backup on the server now</button>` : ''}
         <div id="bklist" class="small" style="margin-top:10px"></div>
         <p class="small muted">To restore: Hostinger hPanel → Databases → phpMyAdmin → choose the database → Import → the backup file.</p></div>` : ''}
+      ${can('users') ? '<div class="card" id="papi"></div>' : ''}
       ${can('users') ? `<div class="card fresh-card"><h2 style="margin-top:0">Start fresh (remove test bills)</h2>
         <p class="small">After testing, before real billing starts: removes every bill, return, online order, cash drawer and expense in one go.
           Products, prices, barcodes, photos, customers, staff logins and settings stay. The stock the test bills took goes back on the shelf,
@@ -1640,6 +1641,7 @@ App.views.settings = async (main) => {
     $('#phgo').addEventListener('click', () => submitting($('#phgo'), async () => { await api('/images/fetch', { method: 'POST', body: {} }); toast('Finding photos. You can keep working.'); photoStatus(); }));
     $('#phstop').addEventListener('click', () => submitting($('#phstop'), async () => { await api('/images/fetch', { method: 'POST', body: { action: 'stop' } }); photoStatus(); }));
   }
+  if ($('#papi')) platformKeysCard($('#papi')).catch((e) => { if ($('#papi')) $('#papi').innerHTML = `<p class="bad">${esc(e.message)}</p>`; });
   if ($('#freshgo')) $('#freshgo').addEventListener('click', freshStart);
   if ($('#impgo')) $('#impgo').addEventListener('click', () => submitting($('#impgo'), async () => {
     const file = $('#impf').files[0];

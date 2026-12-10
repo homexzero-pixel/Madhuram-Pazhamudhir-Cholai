@@ -251,6 +251,30 @@ src/mcp.js). Everything is made from Settings and the live stock, so it stays ri
 - The Terms of sale and Privacy policy describe how the site works today (orders, prices by weight, delivery, payment, cancellation,
   the data kept). Read them once; if anything should be different for the shop, change the text in `src/agents.js`.
 
+## Selling on other platforms (product API and API keys)
+
+Another online selling platform can read the shop's product list (every product, its stock, price, kg or piece and photo) with an
+**API key** the owner makes. Read only: the platform cannot change anything in the shop.
+
+- **To give a platform access:** billing site → **Settings & backup → Online selling platforms (API key)** (owner only) →
+  **New API key** → type the platform's name → **Copy message** and send it to the platform. The message has the address
+  (`https://madhurampazhamudhirsolai.com/api/v1/products`), the key and the guide for their developers
+  (`https://madhurampazhamudhirsolai.com/api/v1/docs`). **The key is shown only once**: if it is lost, make a new one and remove
+  the old one. Make one key per platform.
+- The list shows each key's platform, the start and end of the key, when it was made, when it was last used and how many times.
+  **Remove** stops that platform at once ("This API key was removed by the shop").
+- **What the platform gets, for every product with a price now:** name (and Tamil name), section, sold by kg or by piece, today's
+  price (offer included), regular price, MRP, the offer and its dates, the other selling prices, the price as shown on the Price
+  board (e.g. per 250 g or per piece), stock (vegetables, fruits and dairy are shown as always in stock, not counted), barcodes (with the
+  pack size of label barcodes), GST type, rate and HSN, the photo's link and the product's page on the shop site. Prices include GST.
+- **Never sent:** buying price, suppliers, purchases, bills, customers, staff, cash.
+- Other addresses (all in the guide): `/api/v1/stock` (only stock and prices, small, for checking every few minutes),
+  `/api/v1/sections`, `/api/v1/products/<id>`, and the options `?in_stock=1`, `?section=veg`, `?barcode=…`, `?format=csv`
+  (opens in Excel). Each platform may ask 120 times a minute; an unchanged list answers "304 Not Modified" when the platform
+  sends back the `ETag` it got.
+- The photos may be shown on the other platform's pages. Photos from Open Food Facts carry `image_credit`
+  ("Open Food Facts (CC BY-SA)"): the platform should show that credit under them.
+
 ## Two websites: billing and customers
 
 | Site | Address | Hostinger web app |
